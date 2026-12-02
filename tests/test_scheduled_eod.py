@@ -2,7 +2,7 @@
 
 from datetime import datetime
 import ast
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 import io
 import json
 import multiprocessing
@@ -11,11 +11,14 @@ import sqlite3
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from test_verified_exits import VerifiedExits
 from test_write_safety import FLAG, WriteSafetyTests
+
+_HAS_FORK = "fork" in multiprocessing.get_all_start_methods()
 
 
 class ScheduledEod(unittest.TestCase):
@@ -27,7 +30,7 @@ class ScheduledEod(unittest.TestCase):
         self.assertEqual(script, Path(__file__).resolve().parents[1] / "app" / "survivor_engine.py")
         self.script = script
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory(dir=script.parents[1])))
-        self.clock = multiprocessing.get_context("fork").Value("d", 0)
+        self.clock = multiprocessing.get_context("fork").Value("d", 0) if _HAS_FORK else SimpleNamespace(value=0.0)
         self.on_sleep = None
         self.notify = None
         self.configure_cli = None
@@ -179,17 +182,20 @@ class ScheduledEod(unittest.TestCase):
         self.assert_account(0, [["SELL", 5]])
         self.assertEqual(self.timeline.read_text().splitlines()[-1], "0")
 
+    @unittest.skipUnless(_HAS_FORK, "requires POSIX fork for isolated child-process broker mocking")
     def test_cutoff_tick_first(self):
         self.race(("tick", "--live"), ("flatten", "--live", "--scheduled"))
 
+    @unittest.skipUnless(_HAS_FORK, "requires POSIX fork for isolated child-process broker mocking")
     def test_cutoff_scheduler_first(self):
         self.race(("flatten", "--live", "--scheduled"), ("tick", "--live"))
 
     def incident(self, kind):
-        with sqlite3.connect(self.directory / "survivor_eod.sqlite3") as db:
+        with closing(sqlite3.connect(self.directory / "survivor_eod.sqlite3")) as db:
             return db.execute("SELECT resolved, message, acknowledged FROM incidents "
                               "JOIN outbox USING(id) WHERE kind=?", (kind,)).fetchone()
 
+    @unittest.skipUnless(_HAS_FORK, "requires POSIX fork for isolated child-process broker mocking")
     def test_pre_cutoff_tick_closes_orphan_and_waiter_confirms_flat(self):
         context = multiprocessing.get_context("fork")
         entered, release = context.Event(), context.Event()
@@ -215,6 +221,7 @@ class ScheduledEod(unittest.TestCase):
         self.assert_account(0, [["SELL", 5]])
         self.assertEqual(self.timeline.read_text().splitlines()[-1], "0")
 
+    @unittest.skipUnless(_HAS_FORK, "requires POSIX fork for isolated child-process broker mocking")
     def test_hung_pre_cutoff_owner_deadline_and_restart(self):
         context = multiprocessing.get_context("fork")
         entered, release = context.Event(), context.Event()

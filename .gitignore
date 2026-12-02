@@ -1,0 +1,24 @@
+# Python virtual environments, bytecode, and agent metadata
+.venv/
+.claude/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets, runtime state, journals, ledgers, locks, and logs (never commit)
+.env
+app/.env
+app/.dhan_token_state.json
+app/.dhan_token_state.json.lock
+app/.tick_size_cache.json
+app/.survivor_engine.lock
+app/.survivor_state.lock
+app/.survivor_state.flock
+app/survivor_state.json*
+app/survivor_trades.json
+app/survivor_exits.json*
+app/survivor_eod.sqlite3*
+app/survivor_obituary.json
+app/survivor_engine.log*
+*.log

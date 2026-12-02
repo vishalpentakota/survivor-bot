@@ -23,7 +23,6 @@ import json
 import time
 import math
 import errno
-import fcntl
 import socket
 import argparse
 import logging
@@ -54,7 +53,7 @@ from eod_ownership import (
     EodStore, IST, LOCK_POLL_SECONDS, WINDOW_SECONDS, owner_record, publish_owner, scheduled_slot,
 )
 from verified_exit import (
-    ExitCoordinator, FlattenResult, MutationBlocked, TERMINAL, execution_evidence, fill as order_fill, instrument,
+    ExitCoordinator, FlattenResult, MutationBlocked, TERMINAL, _flock_exclusive, _fsync_dir, execution_evidence, fill as order_fill, instrument,
     integer as broker_integer, locked as exit_lock, order_detail, persist as persist_exit_data, positions as verified_positions, response_data, same_execution,
 )
 
@@ -171,7 +170,7 @@ def _acquire_state_lock(timeout: float = 5.0) -> Optional[int]:
     try:
         while True:
             try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _flock_exclusive(fd, nonblocking=True)
             except BlockingIOError:
                 remaining = deadline - monotonic()
                 if remaining <= 0:
@@ -217,18 +216,32 @@ def _quarantine_state(path, raw):
             copy.write(raw)
             copy.flush()
             os.fsync(copy.fileno())
+            copy.close()
             try:
                 os.link(temporary, evidence)
             except FileExistsError:
                 if evidence.read_bytes() != raw:
                     raise StateUnavailable("State quarantine evidence conflicts")
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            except PermissionError:
+                if os.name != "nt":
+                    raise
+                try:
+                    fd = os.open(evidence, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError:
+                    if evidence.read_bytes() != raw:
+                        raise StateUnavailable("State quarantine evidence conflicts")
+                else:
+                    try:
+                        os.write(fd, raw)
+                        os.fsync(fd)
+                    finally:
+                        os.close(fd)
+            _fsync_dir(path.parent)
         finally:
-            temporary.unlink()
+            if not copy.closed:
+                copy.close()
+            if temporary.exists():
+                temporary.unlink()
 
 
 def _read_state_storage(*, quarantine=False):
@@ -329,6 +342,22 @@ def _recovery_pending(client, active=None) -> bool:
 
 
 def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        if pid <= 0:
+            return False
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return ctypes.get_last_error() == 5  # ERROR_ACCESS_DENIED => alive
+        try:
+            code = wintypes.DWORD()
+            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                return False
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except OSError as e:
@@ -396,12 +425,16 @@ def acquire_engine_lock(purpose: str = "routine") -> Optional[int]:
     owned = False
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _flock_exclusive(fd, nonblocking=True)
         except BlockingIOError:
             return None
 
         # Respect a live owner from the previous O_EXCL implementation.
-        legacy = os.pread(fd, 128, 0).decode()
+        if hasattr(os, "pread"):
+            legacy = os.pread(fd, 128, 0).decode()
+        else:
+            os.lseek(fd, 0, os.SEEK_SET)
+            legacy = os.read(fd, 128).decode()
         if legacy and not legacy.startswith("{"):
             try:
                 pid = int(legacy.split(":", 1)[0])

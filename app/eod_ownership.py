@@ -2,7 +2,10 @@
 
 from contextlib import closing, contextmanager
 from datetime import timedelta, timezone
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import json
 import os
 from pathlib import Path
@@ -12,6 +15,39 @@ IST = timezone(timedelta(hours=5, minutes=30))
 SLOTS = ("15:10", "15:15", "15:20", "15:25", "15:30")
 WINDOW_SECONDS = 30
 LOCK_POLL_SECONDS = 0.010
+
+
+def _flock_nb(target) -> None:
+    if fcntl is not None:
+        fcntl.flock(target, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    class _OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    fd = target if isinstance(target, int) else target.fileno()
+    handle = msvcrt.get_osfhandle(fd)
+    overlapped = _OVERLAPPED(Offset=0x7FFF0000, OffsetHigh=0)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LockFileEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_OVERLAPPED),
+    ]
+    kernel32.LockFileEx.restype = wintypes.BOOL
+    if not kernel32.LockFileEx(handle, 0x00000003, 0, 1, 0, ctypes.byref(overlapped)):
+        err = ctypes.get_last_error()
+        if err == 33:  # ERROR_LOCK_VIOLATION
+            raise BlockingIOError(err, "Resource temporarily unavailable")
+        raise OSError(err, f"LockFileEx failed with WinError {err}")
 
 
 def scheduled_slot(instant):
@@ -96,7 +132,7 @@ class EodStore:
     def drain(self, notify):
         with open(str(self.path) + ".delivery.lock", "a", encoding="utf-8") as owner:
             try:
-                fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _flock_nb(owner)
             except BlockingIOError:
                 return
             with self.transaction() as db:
@@ -125,5 +161,10 @@ def owner_record(path):
 def publish_owner(fd, record):
     # Update in one write, padding any previous record with JSON whitespace.
     content = json.dumps(record).encode().ljust(os.fstat(fd).st_size)
-    if os.pwrite(fd, content, 0) != len(content):
+    if hasattr(os, "pwrite"):
+        written = os.pwrite(fd, content, 0)
+    else:
+        os.lseek(fd, 0, os.SEEK_SET)
+        written = os.write(fd, content)
+    if written != len(content):
         raise OSError("Incomplete engine ownership record")

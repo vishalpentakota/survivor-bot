@@ -524,7 +524,8 @@ class SafeBehaviorRegression(unittest.TestCase):
         self.assertFalse(ta.is_alive())
 
     def test_p5_stale_engine_lock_recovered(self):
-        p = subprocess.Popen(["/bin/sleep", "0.05"]); p.wait()   # now-dead pid
+        cmd = ["/bin/sleep", "0.05"] if os.path.exists("/bin/sleep") else [sys.executable, "-c", "pass"]
+        p = subprocess.Popen(cmd); p.wait()   # now-dead pid
         lock = os.path.join(self.tmp, ".survivor_engine.lock")
         with open(lock, "w") as f: f.write(str(p.pid))
         self.run_cmd_tick()   # must recover the stale lock and proceed

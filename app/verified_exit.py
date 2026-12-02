@@ -2,7 +2,10 @@
 from collections import defaultdict
 from contextlib import contextmanager
 from copy import deepcopy
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import json
 import math
 import os
@@ -122,11 +125,56 @@ def _execution_evidence(oid, row):
             "instrument": list(instrument(row)), "created": row.get("createTime")}
 
 
+def _flock_exclusive(target, *, nonblocking: bool = False) -> None:
+    if fcntl is not None:
+        flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0)
+        fcntl.flock(target, flags)
+        return
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    class _OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    fd = target if isinstance(target, int) else target.fileno()
+    handle = msvcrt.get_osfhandle(fd)
+    flags = 0x00000002 | (0x00000001 if nonblocking else 0)
+    overlapped = _OVERLAPPED(Offset=0x7FFF0000, OffsetHigh=0)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LockFileEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_OVERLAPPED),
+    ]
+    kernel32.LockFileEx.restype = wintypes.BOOL
+    if not kernel32.LockFileEx(handle, flags, 0, 1, 0, ctypes.byref(overlapped)):
+        err = ctypes.get_last_error()
+        if err == 33:  # ERROR_LOCK_VIOLATION
+            raise BlockingIOError(err, "Resource temporarily unavailable")
+        raise OSError(err, f"LockFileEx failed with WinError {err}")
+
+
+def _fsync_dir(directory_path) -> None:
+    if not hasattr(os, "O_DIRECTORY"):
+        return
+    directory = os.open(directory_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 @contextmanager
 def locked(path):
     # Keep a stable inode for flock. Kernel releases the lock on process exit.
     with open(str(path) + ".lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _flock_exclusive(lock)
         try:
             with open(path, encoding="utf-8") as storage:
                 state = json.load(storage)
@@ -148,13 +196,12 @@ def persist(path, state):
             json.dump(state, storage, allow_nan=False)
             storage.flush()
             os.fsync(storage.fileno())
+            storage.close()
             os.replace(temporary, path)
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            _fsync_dir(path.parent)
         finally:
+            if not storage.closed:
+                storage.close()
             if os.path.exists(temporary):
                 os.unlink(temporary)
 

@@ -140,7 +140,8 @@ class GuardAndTokenState(unittest.TestCase):
             self.assertEqual(manager.renew_token(), "fixture-replacement")
         self.assertEqual(auth.post.call_count, 2)
         self.assertEqual(fs.replace.call_args_list, [call("/mock/temp-token", "/mock/token.json")] * 2)
-        self.assertEqual(create_temp.call_args_list, [call(mode="w", dir="/mock", delete=False)] * 2)
+        expected_dir = os.path.dirname(os.path.abspath("/mock/token.json"))
+        self.assertEqual(create_temp.call_args_list, [call(mode="w", dir=expected_dir, delete=False)] * 2)
         self.assertEqual(json.loads("".join(write.args[0] for write in temporary.write.call_args_list)), {
                 "access_token": "fixture-replacement",
                 "expiry": (self.now + timedelta(hours=23)).isoformat(),
