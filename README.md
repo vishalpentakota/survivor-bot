@@ -43,14 +43,15 @@ The following 11 Python modules remain tracked in `app/` from earlier backtestin
 - [`app/warrior_config.py`](app/warrior_config.py) — Legacy Warrior strategy parameters.
 - [`app/warrior_scanner.py`](app/warrior_scanner.py) — Legacy Warrior scanner and executor.
 
-## `main` Baseline (`b0989ec`) & Provenance Verification
+## Source Baseline (`b0989ec`) & Provenance Verification
 
-The current `main` baseline is commit `b0989ec` (`b0989ec3af2c79898678c9022e336e1980d2af1c`). Recent `main` commits on top of the certified export baseline `6b884c0` are:
+Commit `b0989ec` (`b0989ec3af2c79898678c9022e336e1980d2af1c`) is the last deployed-code/source baseline on `main`. Subsequent docs-only commit `6c848d6` (`6c848d6b440ff7d970b11202495097708f673f95`) added this root `README.md` without modifying runtime code (check `git rev-parse HEAD` for the live `main` tip rather than assuming `6c848d6` remains current). Notable `main` commits on top of the certified export baseline `6b884c0` include:
 
 - `56e6f19` — Merge of prior `main` history onto certified export `6b884c0`.
 - `84105a0` — Backup of [`app/exchange_calendar.json`](app/exchange_calendar.json) and `scripts/survivor_*.sh` wrappers.
 - `d11d4b2` — Dhan `DD/MM/YYYY` quote timestamp parsing as IST, cause-tagged quote-failure logging, and [`tests/test_stop_amend_ratchet.py`](tests/test_stop_amend_ratchet.py).
-- `b0989ec` — Addition of read-only [`scripts/survivor_board_mirror.py`](scripts/survivor_board_mirror.py).
+- `b0989ec` — Addition of read-only [`scripts/survivor_board_mirror.py`](scripts/survivor_board_mirror.py) (last deployed-code/source baseline).
+- `6c848d6` — Docs-only commit adding the root `README.md` (no code changes).
 
 > **Deployment Status:** A commit being present on `main` (including code fixes such as `d11d4b2`) is **not** evidence that it is deployed to a runtime host. Never assume a change is live without explicit host-level verification.
 
