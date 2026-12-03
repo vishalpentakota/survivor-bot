@@ -268,14 +268,15 @@ class ExitCoordinator:
         cycle = state["cycle"]
         if cycle and not cycle["escalated"] and time.time() >= cycle["deadline"]:
             cycle["escalated"] = True
-            keys = set(verified) | {tuple(p["key"]) for p in cycle["pending_by_key"].values()}
+            pending_by_key = cycle.get("pending_by_key", {})
+            keys = set(verified) | {tuple(p["key"]) for p in pending_by_key.values()}
             unknown = cycle.get("account_unknown", {})
             details = []
             if unknown:
                 details.append(f"instrument UNKNOWN, intent/order {unknown['oid']}, "
                                "confirmed fills UNKNOWN, remaining verified qty UNKNOWN")
             for key in sorted(keys):
-                pending = cycle["pending_by_key"].get(self.key_id(key), {})
+                pending = pending_by_key.get(self.key_id(key), {})
                 identity = pending.get("oid") or pending.get("tag") or "UNKNOWN"
                 confirmed = {oid: qty for oid, (instrument_key, qty, _) in cycle["confirmed"].items()
                              if tuple(instrument_key) == key}
@@ -349,25 +350,47 @@ class ExitCoordinator:
             deferred = set()
             unknown_exposure = False
             try:
-                for _ in range(self.polls + max_retries):
+                idle_polls = 0
+                steps = 0
+                poll_limit = self.polls + max_retries
+                while idle_polls < poll_limit:
+                    steps += 1
                     verified = {}
                     book, exposure = self.snapshot()
                     grouped = defaultdict(dict)
                     for oid, row in book.items():
                         grouped[instrument(row)][oid] = row
-                    fenced = self.fenced_instruments(state, book) if replay_fenced else set()
+                    keys = dict.fromkeys([*exposure, *grouped, *(tuple(p["key"]) for p in pending.values()),
+                                          *(tuple(key) for key, _ in cycle["exposure"].values())])
+                    max_steps = max(poll_limit, 4 * max(1, len(keys)) + poll_limit)
+                    if steps > max_steps:
+                        break
+                    try:
+                        fenced = self.fenced_instruments(state, book) if replay_fenced else set()
+                    except ValueError:
+                        unknown_exposure = True
+                        idle_polls += 1
+                        if idle_polls < poll_limit:
+                            delay = self.interval if self.budget is None else min(self.interval, max(0, self.budget()))
+                            time.sleep(delay)
+                        continue
                     unknown = cycle.get("account_unknown")
                     if unknown:
                         oid = unknown["oid"]
                         row = book.get(oid)
-                        if not row or row["orderStatus"] not in TERMINAL or not same_execution(
-                                row, order_detail(self.broker, oid)):
+                        try:
+                            resolved_unknown = bool(
+                                row and row["orderStatus"] in TERMINAL
+                                and same_execution(row, self.detail(oid))
+                            )
+                        except ValueError:
+                            resolved_unknown = False
+                            unknown_exposure = True
+                        if not resolved_unknown:
                             break
                         del cycle["account_unknown"]
                         self.save(state)
 
-                    keys = dict.fromkeys([*exposure, *grouped, *(tuple(p["key"]) for p in pending.values()),
-                                          *(tuple(key) for key, _ in cycle["exposure"].values())])
                     reserved = set()
                     for intent in pending.values():
                         for oid, row in book.items():
@@ -411,6 +434,7 @@ class ExitCoordinator:
                             return FlattenResult("Flatten INCOMPLETE: disputed trade remains fenced")
                         return FlattenResult("Broker confirmed flat with no outstanding orders", flat=True,
                                              exit_ids=exit_ids)
+                    idle_polls += 1
                     delay = self.interval if self.budget is None else min(self.interval, max(0, self.budget()))
                     time.sleep(delay)
             except Exception as exc:
@@ -713,7 +737,7 @@ class ExitCoordinator:
         if not isinstance(reply, dict):
             return
         data = reply.get("data")
-        explicit_reject = isinstance(data, dict) and data.get("orderStatus") == "REJECTED" and data.get("orderId") == oid
+        explicit_reject = isinstance(data, dict) and data.get("orderStatus") == "REJECTED" and str(data.get("orderId")) == oid
         remarks = reply.get("remarks")
         if explicit_reject or (not isinstance(data, dict) and reply.get("status") == "failure" and isinstance(remarks, str)
                                and re.fullmatch(r"(?:.* )?explicit reject(?:ion)?[.!]?", remarks, re.IGNORECASE)):
@@ -902,6 +926,10 @@ class ExitCoordinator:
             if (self.execution_net(state, {}, key, {
                     oid: row for oid, row in book.items() if instrument(row) == key
                 })[0] or self.snapshot() != (book, exposure)):
+                return None
+            try:
+                self.check_entry_allowed()
+            except MutationBlocked:
                 return None
             previous = state.copy()
             cycle = self.start(state, flatten=False)

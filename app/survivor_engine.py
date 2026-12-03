@@ -26,6 +26,7 @@ import errno
 import socket
 import argparse
 import logging
+from logging.handlers import RotatingFileHandler
 from contextlib import contextmanager
 from decimal import Decimal
 from hashlib import sha256
@@ -68,7 +69,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
     handlers=[
-        logging.FileHandler(LOG_FILE, encoding="utf-8"),
+        RotatingFileHandler(LOG_FILE, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"),
     ],
 )
 logger = logging.getLogger("survivor")
@@ -85,6 +86,7 @@ ENTRY_RSI_CEILING_LONG = 72.0  # no exhaustion chasing on LONG entries (day-3 au
 ENTRY_RSI_FLOOR_SHORT = 28.0   # symmetric exhaustion floor for SHORT entries
 EQUITY_STALE_MINS = 20.0       # flat equity position exited after 20 min going nowhere (was 30/unbounded)
 SEED_CAPITAL = 30000.0
+RECONCILE_REFERENCE_EQUITY = 30000.18  # Actual funded opening reference balance for EOD equity drift report
 MAX_LOSS_PCT = 0.89
 DEATH_FLOOR = round(SEED_CAPITAL * (1.0 - MAX_LOSS_PCT), 2)  # ₹3,300.00
 ARMING_THRESHOLD = 15000.0  # Auto-arms mortality check once account is topped up (>= ₹15,000)
@@ -312,6 +314,14 @@ def send_telegram(message: str) -> bool:
     logger.critical(message)
     # Command output has no delivery acknowledgement. Keep the alert pending.
     return False
+
+
+def _parse_ist_timestamp(raw: str) -> datetime:
+    """Parse an ISO timestamp, treating naive timestamps as IST."""
+    parsed = datetime.fromisoformat(raw)
+    if parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=IST)
+    return parsed.astimezone(IST)
 
 
 def _entry_window_open(hhmm=None):
@@ -788,12 +798,18 @@ class SurvivorDhanClient:
         utilized = float(f_data.get("utilizedAmount", 0.0))
 
         pos_resp = self.dhan.get_positions()
-        positions = pos_resp.get("data", []) if isinstance(pos_resp, dict) and pos_resp.get("status") == "success" else []
+        if (not isinstance(pos_resp, dict) or pos_resp.get("status") != "success"
+                or not isinstance(pos_resp.get("data"), list)):
+            raise RuntimeError(f"Failed to fetch Dhan positions: {pos_resp}")
+        positions = pos_resp["data"]
 
         unrealized = 0.0
         open_positions = []
         for p in positions:
-            net_qty = int(p.get("netQty", 0))
+            try:
+                net_qty = broker_integer(p["netQty"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise RuntimeError(f"Invalid Dhan position payload: {p}") from exc
             if net_qty != 0:
                 u_pnl = float(p.get("unrealizedProfit", 0.0))
                 unrealized += u_pnl
@@ -1251,7 +1267,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
             }
 
     # --- Setup 2: Supertrend (10,2) Fresh Flip + EMA9/VWAP Confirmation ---
-    if st_dir == 1 and prev_st_dir == -1 and intraday_bull_ok and close > ema9 and close >= vwap and rsi >= 53.0:
+    if st_dir == 1 and prev_st_dir == -1 and intraday_bull_ok and close > ema9 and close >= vwap and 53.0 <= rsi <= ENTRY_RSI_CEILING_LONG:
         return {
             "signal": "LONG",
             "setup": "SUPERTREND_FLIP",
@@ -1266,7 +1282,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
             "atr": round(atr, 2),
             "reason": f"[SUPERTREND_FLIP LONG] 3m ST(10,2) flipped GREEN @ {close:.1f} (> EMA9 {ema9:.1f}, RSI {rsi:.1f})",
         }
-    if st_dir == -1 and prev_st_dir == 1 and intraday_bear_ok and close < ema9 and close <= vwap and rsi <= 47.0:
+    if st_dir == -1 and prev_st_dir == 1 and intraday_bear_ok and close < ema9 and close <= vwap and ENTRY_RSI_FLOOR_SHORT <= rsi <= 47.0:
         return {
             "signal": "SHORT",
             "setup": "SUPERTREND_FLIP",
@@ -1284,8 +1300,8 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
 
     # --- Setup 3: Triple-Lock Momentum Scalp (Supertrend + EMA9/21 + VWAP + MACD/Breakout + Gap & Exhaustion Shield) ---
     # Anti-Exhaustion & Anti-Chop Rules (Day 3 Audit):
-    # - Do NOT enter LONG if 3m RSI > 72 (overbought exhaustion) or MACD_Hist <= 0 or EMA21 is flat/falling.
-    # - Do NOT enter SHORT if 3m RSI < 30 (oversold exhaustion, e.g. 5th red candle @ RSI 26.8) or MACD_Hist >= 0 (e.g. +7.41 midday chop) or EMA21 is flat/rising.
+    # - Do NOT enter LONG if 3m RSI > ENTRY_RSI_CEILING_LONG or MACD_Hist <= 0 or EMA21 is flat/falling.
+    # - Do NOT enter SHORT if 3m RSI < ENTRY_RSI_FLOOR_SHORT or MACD_Hist >= 0 or EMA21 is flat/rising.
     ema21_slope_pts = float(curr["ema21"]) - float(df.iloc[-4]["ema21"]) if len(df) >= 4 else 0.0
     # ATR-normalised so the threshold means the same on NIFTY / BANKNIFTY / MIDCPNIFTY
     ema21_slope = ema21_slope_pts / atr if atr > 0 else 0.0
@@ -1295,7 +1311,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
         and intraday_bull_ok
         and (close > ema9 > ema21)
         and (close > vwap)
-        and (55.0 <= rsi <= 72.0)
+        and (55.0 <= rsi <= ENTRY_RSI_CEILING_LONG)
         and (macd_hist > 0.0)
         and (ema21_slope >= EMA21_SLOPE_ATR_MIN)
     )
@@ -1306,7 +1322,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
         and intraday_bear_ok
         and (close < ema9 < ema21)
         and (close < vwap)
-        and (30.0 <= rsi <= 44.0)
+        and (ENTRY_RSI_FLOOR_SHORT <= rsi <= 44.0)
         and (macd_hist < 0.0)
         and (ema21_slope <= -EMA21_SLOPE_ATR_MIN)
     )
@@ -1631,8 +1647,10 @@ def cmd_status(live_Orders: bool = False, *, policy: Optional[RolePolicy] = None
             df = client.fetch_candles(sid, exchange_segment="IDX_I", instrument_type="INDEX", days_back=5, resample_tf="3min", require_current=True)
             sig = evaluate_index_signal(df)
             if sig.get("signal") in ("LONG", "SHORT"):
-                index_scan_lines.append(f"  • {name}: {sig['reason']}")
-                if best_sig is None or sig.get("confidence", 0.0) > best_sig.get("confidence", 0.0):
+                pruned = (name in DISABLED_INDICES) or (sig.get("setup") in DISABLED_SETUPS)
+                tag = " [PRUNED]" if pruned else ""
+                index_scan_lines.append(f"  • {name}: {sig['reason']}{tag}")
+                if not pruned and (best_sig is None or sig.get("confidence", 0.0) > best_sig.get("confidence", 0.0)):
                     best_sig = sig
                     best_sig_info = (name, cfg)
             else:
@@ -2321,7 +2339,7 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
             outage_alerted = False
 
         try:
-            entry_dt = datetime.fromisoformat(active["entry_time"])
+            entry_dt = _parse_ist_timestamp(active["entry_time"])
             held_mins = (now_ist - entry_dt).total_seconds() / 60.0
         except Exception:
             held_mins = 0.0
@@ -2338,7 +2356,8 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
 
             # REVERSAL BAILOUT: a real peak gain drained into a loss -> exit NOW
             # instead of riding to the original stop (Nov 16-20 autopsy fix).
-            if peak_pts >= 2.0 and pts_gain <= -(peak_pts * 0.6):
+            bailout_floor = 2.0 if active["weapon"] == "OPTIONS" else max(2.0, entry_px * 0.005)
+            if peak_pts >= bailout_floor and pts_gain <= -(peak_pts * 0.6):
                 return _flatten_trade(client, state, active, "REVERSAL_BAILOUT")
 
             if active["weapon"] == "OPTIONS":
@@ -2354,15 +2373,21 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
                     new_sl = max(new_sl, round_tick(entry_px + 2.00, _ts))
                 elif peak_pts >= 2.0:
                     new_sl = max(new_sl, round_tick(entry_px + 0.50, _ts))
-            elif peak_pts >= 3.0:
-                new_sl = max(new_sl, round_tick(entry_px + peak_pts * 0.50, _ts))
-            elif peak_pts >= 1.5:
-                new_sl = max(new_sl, round_tick(entry_px + 0.30, _ts))
+            else:
+                if peak_pts >= entry_px * 0.03:
+                    new_sl = max(new_sl, round_tick(entry_px + peak_pts * 0.50, _ts))
+                elif peak_pts >= entry_px * 0.015:
+                    new_sl = max(new_sl, round_tick(entry_px * 1.003, _ts))
         else:
             pts_gain = entry_px - curr_ltp
+            peak_pts = max(float(active.get("peak_pts_gain", 0.0)), pts_gain)
+            active["peak_pts_gain"] = round(peak_pts, 2)
             gross_pnl = pts_gain * qty
             hit_sl = curr_ltp >= float(active["stop_loss"])
             hit_tp = curr_ltp <= float(active["target_price"])
+            bailout_floor = 2.0 if active["weapon"] == "OPTIONS" else max(2.0, entry_px * 0.005)
+            if peak_pts >= bailout_floor and pts_gain <= -(peak_pts * 0.6):
+                return _flatten_trade(client, state, active, "REVERSAL_BAILOUT")
             # P9: equity SHORT going nowhere exits after EQUITY_STALE_MINS (options keep 30m theta rule)
             _stale_min = EQUITY_STALE_MINS if active.get("instrument_type") == "EQUITY" else 30.0
             stale_kill = (held_mins >= _stale_min and pts_gain <= 0)
@@ -2629,7 +2654,7 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
     cooldown_dir = None
     if state.get("last_sl_time") and state.get("last_sl_direction"):
         try:
-            sl_dt = datetime.fromisoformat(state["last_sl_time"])
+            sl_dt = _parse_ist_timestamp(state["last_sl_time"])
             mins_since_sl = (now_ist - sl_dt).total_seconds() / 60.0
             if mins_since_sl < 30.0:
                 cooldown_dir = state["last_sl_direction"]
@@ -2766,14 +2791,14 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
                 return _entry_tick_result(client, state, outcome, quiet_scan)
 
     # Weapon B: Scan 5x Intraday Liquid Equities
-    eq_cand = scan_equity_candidates(client)
+    eq_cand = scan_equity_candidates(client) if "EQUITY_5X" in tier["allowed_weapons"] else None
     if eq_cand:
         market_price = _get_latest_tick_ltp(client, eq_cand["security_id"], "NSE_EQ", "EQUITY")
         if market_price is None:
             print("Entry preflight denied: equity broker quote unverified.")
             return 1 if live else None
         eq_cand["ltp"] = market_price
-        # P9: per-security entry budget + never chase above the day's first fill
+        # P9: per-security entry budget + never chase worse than the day's first fill
         _journal = load_journal()
         _eq_prior = _today_entries(_journal, security_id=eq_cand["security_id"], direction=eq_cand["direction"])
         if len(_eq_prior) >= MAX_ENTRIES_PER_SETUP:
@@ -2782,12 +2807,20 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
             if live:
                 save_state(state)
             return
-        if _eq_prior and float(eq_cand["ltp"]) > float(_eq_prior[0]["entry_price"]):
-            if not quiet_scan:
-                print(f"🚫 [P9 RE-ENTRY CAP] {eq_cand['symbol']} LTP ₹{eq_cand['ltp']} > day's first fill ₹{_eq_prior[0]['entry_price']} — refusing to pay up for the same signal.")
-            if live:
-                save_state(state)
-            return
+        if _eq_prior:
+            _prior_px = float(_eq_prior[0]["entry_price"])
+            _worse_reentry = (
+                float(eq_cand["ltp"]) > _prior_px
+                if eq_cand["direction"] == "LONG"
+                else float(eq_cand["ltp"]) < _prior_px
+            )
+            if _worse_reentry:
+                _cmp = ">" if eq_cand["direction"] == "LONG" else "<"
+                if not quiet_scan:
+                    print(f"🚫 [P9 RE-ENTRY CAP] {eq_cand['symbol']} {eq_cand['direction']} LTP ₹{eq_cand['ltp']} {_cmp} day's first fill ₹{_prior_px} — refusing to chase worse price for the same signal.")
+                if live:
+                    save_state(state)
+                return
         if cooldown_dir == eq_cand["direction"]:
             if not quiet_scan:
                 print(f"🛡️ [ANTI-REVENGE COOLDOWN] Skipping Equity {eq_cand['direction']} — 30m cooldown active.")
@@ -2900,12 +2933,17 @@ def _reconcile_incomplete(day, reason):
 def cmd_reconcile(*, policy: Optional[RolePolicy] = None) -> int:
     """Reconcile from verified position, order, and fee evidence."""
     day = datetime.now(IST).date().isoformat()
+    lock_fd = acquire_engine_lock("reconcile")
+    if lock_fd is None:
+        return _reconcile_incomplete(day, "another Survivor engine run holds the lock")
     try:
         with _state_transaction():
             return _reconcile_with_state(policy, day)
     except Exception:
         logger.exception("Reconciliation could not verify broker data or local storage")
         return _reconcile_incomplete(day, "broker data or local storage unavailable")
+    finally:
+        release_engine_lock(lock_fd)
 
 
 def _reconcile_with_state(policy, day):
@@ -2982,7 +3020,7 @@ def _reconcile_with_state(policy, day):
         save_state(state)
 
     print(f"EOD BROKER RECONCILIATION REPORT — {day}")
-    print(f"Equity drift: ₹{net_liq - 30000.18:+,.2f} vs ₹30,000.18 reference")
+    print(f"Equity drift: ₹{net_liq - RECONCILE_REFERENCE_EQUITY:+,.2f} vs ₹{RECONCILE_REFERENCE_EQUITY:,.2f} reference")
     print(f"Live account equity: ₹{net_liq:,.2f}")
     if actual:
         print(f"Verified net P&L: ₹{state['actual_realized_pnl_total']:+,.2f}")

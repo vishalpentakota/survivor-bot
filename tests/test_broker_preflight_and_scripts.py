@@ -89,6 +89,7 @@ class DhanTokenManagerBaselineTests(unittest.TestCase):
 
             self.assertEqual(fake_requests.post.call_count, 3)
             self.assertIn(2, sleeps)  # rem_in_window (1) + 1 boundary wait
+            self.assertEqual(sleeps.count(15), 2)  # P0.4: no wasted 15s sleep after 3rd final attempt
             self.assertFalse(Path(str(state_path) + ".lock").exists())
 
     def test_renew_token_missing_credentials_raises(self):
@@ -102,8 +103,8 @@ class DhanTokenManagerBaselineTests(unittest.TestCase):
                     tm.get_token()
 
     def test_refresh_token_lock_contention_without_cache_raises_unavailable(self):
-        # Documents pre-P0.4 O_EXCL lockfile contention; update intentionally in Phase 1 (P0.4)
-        # to assert live flock contention (while stale/abandoned locks recover cleanly).
+        # P0.4: fresh lockfile (< TOKEN_LOCK_STALE_SECONDS) blocks concurrent renewal;
+        # stale lockfile recovery is tested in test_p0_regressions.py.
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
             lock_path = Path(str(state_path) + ".lock")

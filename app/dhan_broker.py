@@ -26,6 +26,14 @@ DHAN_APP_SECRET = os.environ.get("DHAN_APP_SECRET", "")
 
 # State file to persist token across runs
 TOKEN_STATE_FILE = os.path.join(os.path.dirname(__file__), ".dhan_token_state.json")
+TOKEN_LOCK_STALE_SECONDS = 120
+
+
+def _now_matching(reference: datetime) -> datetime:
+    """Return current time matching the timezone awareness of reference."""
+    if reference is not None and reference.tzinfo is not None:
+        return datetime.now(reference.tzinfo)
+    return datetime.now()
 
 
 class CachedTokenUnavailable(RuntimeError):
@@ -70,10 +78,10 @@ class DhanTokenManager:
                 self.access_token = state.get("access_token") or state.get("accessToken")
                 self.token_expiry = datetime.fromisoformat(state.get("expiry", "2000-01-01"))
                 renewal_margin = timedelta(hours=1) if self.allow_renewal else timedelta()
-                if datetime.now() >= self.token_expiry - renewal_margin:
+                if _now_matching(self.token_expiry) >= self.token_expiry - renewal_margin:
                     logger.info("Cached token is too close to expiry for this connection.")
                     self.access_token = None
-            except (json.JSONDecodeError, ValueError, KeyError):
+            except (json.JSONDecodeError, ValueError, KeyError, TypeError):
                 self.access_token = None
 
     def _save_state(self, *, replacement=None):
@@ -100,7 +108,7 @@ class DhanTokenManager:
         Get a valid access token. Renew when required and permitted.
         Returns the token string.
         """
-        if self.access_token and self.token_expiry and datetime.now() < self.token_expiry:
+        if self.access_token and self.token_expiry and _now_matching(self.token_expiry) < self.token_expiry:
             return self.access_token
 
         return self._refresh_token(force=False)
@@ -123,7 +131,28 @@ class DhanTokenManager:
             self._load_state()
             if self.access_token:
                 return self.access_token
-            raise CachedTokenUnavailable("Token renewal is locked and no usable cached token is available.")
+            # Reclaim an orphaned lockfile left behind by a SIGKILLed process.
+            reclaimed = False
+            try:
+                lock_age = time.time() - os.stat(lock_file).st_mtime
+                if lock_age >= TOKEN_LOCK_STALE_SECONDS:
+                    logger.warning(f"Reclaiming stale token renewal lock ({lock_age:.0f}s old): {lock_file}")
+                    os.unlink(lock_file)
+                    reclaimed = True
+            except FileNotFoundError:
+                reclaimed = True
+            except OSError:
+                reclaimed = False
+            if reclaimed:
+                try:
+                    fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError:
+                    self._load_state()
+                    if self.access_token:
+                        return self.access_token
+                    raise CachedTokenUnavailable("Token renewal is locked and no usable cached token is available.")
+            else:
+                raise CachedTokenUnavailable("Token renewal is locked and no usable cached token is available.")
 
         try:
             os.close(fd)
@@ -159,8 +188,31 @@ class DhanTokenManager:
                         "pin": self.pin,
                         "totp": totp_code,
                     }
-                    response = requests.post(url, params=params, timeout=15)
-                    token_data = response.json()
+                    try:
+                        response = requests.post(url, params=params, timeout=15)
+                    except Exception as exc:
+                        last_err_msg = f"{type(exc).__name__}: {exc}"
+                        if attempt < 2:
+                            logger.warning(f"Token renewal attempt {attempt + 1}/3 request error ({last_err_msg}); waiting 15s...")
+                            time.sleep(15)
+                        continue
+
+                    try:
+                        token_data = response.json()
+                    except ValueError:
+                        snippet = (getattr(response, "text", "") or "")[:120].replace("\n", " ")
+                        last_err_msg = f"HTTP {response.status_code} non-JSON response ({snippet})"
+                        if attempt < 2:
+                            logger.warning(f"Token renewal attempt {attempt + 1}/3 {last_err_msg}; waiting 15s...")
+                            time.sleep(15)
+                        continue
+
+                    if not isinstance(token_data, dict):
+                        last_err_msg = f"HTTP {response.status_code} unexpected payload type"
+                        if attempt < 2:
+                            logger.warning(f"Token renewal attempt {attempt + 1}/3 {last_err_msg}; waiting 15s...")
+                            time.sleep(15)
+                        continue
 
                     if response.status_code == 200:
                         access_token = token_data.get("accessToken") or token_data.get("access_token")
@@ -173,12 +225,14 @@ class DhanTokenManager:
                             return self.access_token
                         else:
                             last_err_msg = token_data.get("message") or str(token_data)
-                            logger.warning(f"Token renewal attempt {attempt + 1}/3 returned no token ({last_err_msg}); waiting 15s...")
-                            time.sleep(15)
+                            if attempt < 2:
+                                logger.warning(f"Token renewal attempt {attempt + 1}/3 returned no token ({last_err_msg}); waiting 15s...")
+                                time.sleep(15)
                     else:
                         last_err_msg = token_data.get("message", f"HTTP {response.status_code}")
-                        logger.warning(f"Token renewal attempt {attempt + 1}/3 HTTP {response.status_code} ({last_err_msg}); waiting 15s...")
-                        time.sleep(15)
+                        if attempt < 2:
+                            logger.warning(f"Token renewal attempt {attempt + 1}/3 HTTP {response.status_code} ({last_err_msg}); waiting 15s...")
+                            time.sleep(15)
 
                 raise Exception(f"Token renewal failed after 3 attempts: {last_err_msg}")
 

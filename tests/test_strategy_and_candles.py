@@ -185,7 +185,7 @@ class EvaluateIndexSignalTests(unittest.TestCase):
         self.assertEqual(sig["setup"], "FAST_STRIKE_TREND")
         self.assertGreaterEqual(sig["confidence"], 68.0)
 
-        # Exhaustion cap: RSI > 72 (pre-P0.7 hardcoded literal; Phase 1 P0.7 aligns with ENTRY_RSI_CEILING_LONG)
+        # Exhaustion cap: RSI > ENTRY_RSI_CEILING_LONG must reject Setup 3
         df_overbought = df.copy()
         df_overbought.iloc[-1, df_overbought.columns.get_loc("rsi")] = se.ENTRY_RSI_CEILING_LONG + 2.5
         with patch.object(se, "compute_indicators", return_value=df_overbought):
