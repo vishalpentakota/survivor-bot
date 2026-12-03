@@ -3,6 +3,7 @@ import contextlib
 import importlib
 import io
 import logging
+import logging.handlers
 import os
 from pathlib import Path
 import runpy
@@ -61,6 +62,7 @@ class WriteSafetyTests(unittest.TestCase):
             "dhanhq": self.sdk, "requests": self.http,
         }))
         stack.enter_context(patch.object(logging, "FileHandler"))
+        stack.enter_context(patch.object(logging.handlers, "RotatingFileHandler"))
         stack.enter_context(patch.object(logging, "basicConfig"))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
@@ -84,14 +86,15 @@ class WriteSafetyTests(unittest.TestCase):
         policy = self.engine._resolve_role("tick", live=live)
         client = self.engine.SurvivorDhanClient(policy=policy)
         sdk = self.sdk.dhanhq.return_value
-        fs = Mock(O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY,
+        fs = Mock(O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY, O_RDWR=os.O_RDWR,
                   environ=os.environ.copy())
-        fs.open.side_effect = FileExistsError if contended else None
         fs.open.return_value = 99
         fs.path = Mock()
         fs.path.exists.return_value = True
         with (patch.object(self.engine, "os", fs),
               patch.object(self.token_module, "os", fs),
+              patch.object(self.token_module, "_flock_exclusive",
+                           side_effect=BlockingIOError if contended else None),
               patch.object(self.engine.time, "sleep") as sleep):
             if not cached:
                 self.assert_reconnect_denied(client, fs, sleep)

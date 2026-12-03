@@ -1,4 +1,4 @@
-"""Regression tests verifying Phase 1 P0 fixes across broker, exits, engine, and scripts."""
+"""Regression tests verifying Phase 1 P0 fixes and strategy review decisions."""
 
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta
@@ -10,7 +10,6 @@ import runpy
 import subprocess
 import sys
 import tempfile
-import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
@@ -22,13 +21,37 @@ if str(APP_DIR) not in sys.path:
 
 from cloud_guard import RolePolicy
 import dhan_broker
-import entry_protection
-from eod_ownership import IST
+from eod_ownership import EodStore, IST
 import survivor_engine as se
 import verified_exit
 
 
 class P0RegressionTests(unittest.TestCase):
+    def test_p0_1_send_telegram_acknowledges_and_clears_alerts_and_eod_outbox(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. ExitCoordinator.deliver clears survivor_exits.json["alerts"] after emission
+            ledger_path = Path(tmp) / "exits.json"
+            state = {"cycle": None, "alerts": {"a1": "Exposure UNKNOWN"}, "fills": {}, "flat_book": None}
+            verified_exit.persist(ledger_path, state)
+            coord = verified_exit.ExitCoordinator(MagicMock(), ledger_path, se.send_telegram, polls=1, interval=0, deadline=30)
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                with verified_exit.locked(ledger_path) as loaded:
+                    coord.deliver(loaded)
+            self.assertIn("Exposure UNKNOWN", buf.getvalue())
+            self.assertEqual(json.loads(ledger_path.read_text(encoding="utf-8"))["alerts"], {})
+
+            # 2. EodStore.drain marks outbox acknowledged=1 so alerts do not replay on next drain
+            store = EodStore(Path(tmp) / "eod.sqlite3")
+            store.record("2026-11-23", "deadline_breach", "EOD breach")
+            buf1, buf2 = io.StringIO(), io.StringIO()
+            with redirect_stdout(buf1):
+                store.drain(se.send_telegram)
+            with redirect_stdout(buf2):
+                store.drain(se.send_telegram)
+            self.assertIn("EOD breach", buf1.getvalue())
+            self.assertEqual(buf2.getvalue(), "")
+
     def test_p0_4_token_renewal_retries_on_502_html_response(self):
         def _bad_json():
             raise json.JSONDecodeError("Expecting value", "<html>502 Bad Gateway</html>", 0)
@@ -59,13 +82,12 @@ class P0RegressionTests(unittest.TestCase):
                 self.assertEqual(fake_requests.post.call_count, 2)
                 self.assertEqual(sleeps, [15])
 
-    def test_p0_4_token_renewal_reclaims_stale_lock_and_skips_final_sleep(self):
+    def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
             lock_path = Path(str(state_path) + ".lock")
+            # Leftover unowned lockfile from a dead/crashed process (0s old) must NOT block under flock
             lock_path.write_text("", encoding="utf-8")
-            stale_ts = time.time() - (dhan_broker.TOKEN_LOCK_STALE_SECONDS + 30)
-            os.utime(lock_path, (stale_ts, stale_ts))
 
             fake_requests = SimpleNamespace(
                 post=MagicMock(return_value=SimpleNamespace(
@@ -77,6 +99,7 @@ class P0RegressionTests(unittest.TestCase):
 
             with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
                   patch.dict(sys.modules, {"requests": fake_requests, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
                   patch.object(dhan_broker.time, "sleep", side_effect=sleeps.append)):
                 tm = dhan_broker.DhanTokenManager(
                     client_id="cid", pin="1234", totp="SECRET",
@@ -85,9 +108,14 @@ class P0RegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(Exception, "Token renewal failed after 3 attempts"):
                     tm.get_token()
 
-            # 3s contention sleep + only 2 retry sleeps (no wasted 15s sleep after 3rd final attempt)
-            self.assertEqual(sleeps.count(15), 2)
-            self.assertFalse(lock_path.exists())
+            # No 3s contention sleep on leftover unowned file; only 2 retry sleeps (not 3)
+            self.assertEqual(sleeps, [15, 15])
+            # Lock must be cleanly released on failure so another caller can acquire immediately
+            probe_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                verified_exit._flock_exclusive(probe_fd, nonblocking=True)
+            finally:
+                os.close(probe_fd)
 
     def test_p0_4_token_manager_handles_timezone_aware_expiry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,7 +159,8 @@ class P0RegressionTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             client.get_live_equity_and_positions()
 
-    def test_p0_2_equity_long_trailing_stop_ignores_sub_noise_and_trails_on_scaled_move(self):
+    def _run_equity_monitor_sequence(self, *, entry_px: float, stop_dist: float, direction: str, ltps):
+        """Run consecutive 1-tick monitor steps with broker-confirmed SL ratchets."""
         now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
 
         class _FixedDateTime(datetime):
@@ -139,35 +168,43 @@ class P0RegressionTests(unittest.TestCase):
             def now(cls, tz=None):
                 return now if tz is not None else now.replace(tzinfo=None)
 
-        def _run_one_tick(ltp: float):
-            active = {
-                "symbol": "TRENT",
-                "security_id": "1964",
-                "exchange_segment": "NSE_EQ",
-                "instrument_type": "EQUITY",
-                "weapon": "EQUITY_5X",
-                "direction": "LONG",
-                "entry_side": "BUY",
-                "quantity": 10,
-                "entry_price": 3000.0,
-                "stop_loss": 2955.0,
-                "target_price": 3120.0,
-                "sl_order_id": "sl-1",
-                "tick_size": 0.05,
-                "entry_time": datetime(2026, 11, 23, 10, 10, tzinfo=IST).isoformat(),
-                "peak_pts_gain": 0.0,
-            }
-            state = {"status": "ALIVE", "active_trade": active}
-            amended = []
+        is_long = direction == "LONG"
+        sl_px = se.round_tick(entry_px - stop_dist, 0.05) if is_long else se.round_tick(entry_px + stop_dist, 0.05)
+        tp_px = se.round_tick(entry_px + 2.0 * stop_dist, 0.05) if is_long else se.round_tick(entry_px - 2.0 * stop_dist, 0.05)
+        active = {
+            "symbol": "TESTEQ",
+            "security_id": "1964",
+            "exchange_segment": "NSE_EQ",
+            "instrument_type": "EQUITY",
+            "weapon": "EQUITY_5X",
+            "direction": direction,
+            "entry_side": "BUY" if is_long else "SELL",
+            "quantity": 10,
+            "entry_price": entry_px,
+            "stop_loss": sl_px,
+            "initial_stop_loss": sl_px,
+            "target_price": tp_px,
+            "sl_order_id": "sl-1",
+            "tick_size": 0.05,
+            "entry_time": datetime(2026, 11, 23, 10, 10, tzinfo=IST).isoformat(),
+            "peak_pts_gain": 0.0,
+        }
+        state = {"status": "ALIVE", "active_trade": active}
+        per_tick_amends = []
+        net_qty = 10 if is_long else -10
+
+        for ltp in ltps:
+            tick_amends = []
 
             def fake_inspect(c, st, act, ts, *, trigger=None):
                 if trigger is not None:
-                    amended.append(trigger)
+                    tick_amends.append(trigger)
+                    act["stop_loss"] = trigger
                 return "RESTING"
 
             ticks = iter([0.0, 0.1, 10.0, 10.0])
             with (patch.object(se, "_recovery_pending", return_value=False),
-                  patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": 10}]),
+                  patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": net_qty}]),
                   patch.object(se, "_inspect_active_stop", side_effect=fake_inspect),
                   patch.object(se, "_get_latest_tick_ltp", return_value=ltp),
                   patch.object(se, "save_state"),
@@ -175,14 +212,43 @@ class P0RegressionTests(unittest.TestCase):
                   patch.object(se.time, "time", side_effect=lambda: next(ticks, 10.0)),
                   patch.object(se.time, "sleep")):
                 se.monitor_active_trade_loop(MagicMock(), state, max_seconds=1)
-            return amended
+            per_tick_amends.append(tick_amends)
+        return per_tick_amends, active
 
-        # +Rs 1.50 (+0.05% noise) on Rs 3000 stock must NOT trigger breakeven trail
-        self.assertEqual(_run_one_tick(3001.50), [])
-        # +Rs 45 (+1.5%) triggers breakeven lock (+0.3% -> 3009.0)
-        self.assertEqual(_run_one_tick(3045.0), [3009.0])
-        # +Rs 95 (+3.17%, >= 3.0%) trails 50% of peak gain (3047.5)
-        self.assertEqual(_run_one_tick(3095.0), [3047.5])
+    def test_p0_2_equity_r_multiple_trail_fires_both_steps_before_target_for_150_and_5000_stocks(self):
+        # Rs 150 stock (stop_dist = Rs 2.00 -> 1.0R=2.0, 1.5R=3.0, target=2.0R=4.0)
+        # LONG: noise (+1.50 < 1R) -> no amend; 1.0R (+2.00, LTP 152 < 154 target) -> 150.20; 1.5R (+3.20, LTP 153.20 < 154) -> 151.60
+        amends_150_long, act_150_l = self._run_equity_monitor_sequence(
+            entry_px=150.0, stop_dist=2.0, direction="LONG", ltps=[151.50, 152.00, 153.20]
+        )
+        self.assertEqual(amends_150_long, [[], [150.20], [151.60]])
+        self.assertEqual(act_150_l["stop_loss"], 151.60)
+        self.assertLess(153.20, act_150_l["target_price"])
+
+        # SHORT mirror for Rs 150 stock (target = 146.0)
+        amends_150_short, act_150_s = self._run_equity_monitor_sequence(
+            entry_px=150.0, stop_dist=2.0, direction="SHORT", ltps=[148.50, 148.00, 146.80]
+        )
+        self.assertEqual(amends_150_short, [[], [149.80], [148.40]])
+        self.assertEqual(act_150_s["stop_loss"], 148.40)
+        self.assertGreater(146.80, act_150_s["target_price"])
+
+        # Rs 5000 stock (stop_dist = Rs 60.00 -> 1.0R=60, 1.5R=90, target=2.0R=120)
+        # LONG: sub-noise (+1.50) & (+50 < 1R) -> no amend; 1.0R (+60, LTP 5060 < 5120) -> 5006.0; 1.5R (+95, LTP 5095 < 5120) -> 5047.5
+        amends_5000_long, act_5000_l = self._run_equity_monitor_sequence(
+            entry_px=5000.0, stop_dist=60.0, direction="LONG", ltps=[5001.50, 5050.0, 5060.0, 5095.0]
+        )
+        self.assertEqual(amends_5000_long, [[], [], [5006.0], [5047.5]])
+        self.assertEqual(act_5000_l["stop_loss"], 5047.5)
+        self.assertLess(5095.0, act_5000_l["target_price"])
+
+        # SHORT mirror for Rs 5000 stock (target = 4880.0)
+        amends_5000_short, act_5000_s = self._run_equity_monitor_sequence(
+            entry_px=5000.0, stop_dist=60.0, direction="SHORT", ltps=[4998.50, 4950.0, 4940.0, 4905.0]
+        )
+        self.assertEqual(amends_5000_short, [[], [], [4994.0], [4952.5]])
+        self.assertEqual(act_5000_s["stop_loss"], 4952.5)
+        self.assertGreater(4905.0, act_5000_s["target_price"])
 
     def test_p0_2_equity_short_tracks_peak_and_triggers_reversal_bailout(self):
         now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
@@ -203,6 +269,7 @@ class P0RegressionTests(unittest.TestCase):
             "quantity": 10,
             "entry_price": 800.0,
             "stop_loss": 812.0,
+            "initial_stop_loss": 812.0,
             "target_price": 776.0,
             "sl_order_id": "sl-2",
             "tick_size": 0.05,
@@ -265,9 +332,10 @@ class P0RegressionTests(unittest.TestCase):
             self.assertFalse(ledger_closed.exists())
             broker2.place_order.assert_not_called()
 
-    def test_p0_7_setup3_respects_rsi_constants(self):
+    def test_p0_7_setup2_and_setup3_rsi_constants(self):
         import test_strategy_and_candles as tsc
 
+        # Setup 3 LONG respects ENTRY_RSI_CEILING_LONG
         df = tsc._make_indicator_frame(30, start_ist="2026-11-23T10:00:00+05:30")
         df.iloc[-4, df.columns.get_loc("ema21")] = 24000.0
         df.iloc[-1, df.columns.get_loc("ema21")] = 24010.0
@@ -278,12 +346,47 @@ class P0RegressionTests(unittest.TestCase):
         df.iloc[-1, df.columns.get_loc("close")] = 24040.0
         df.iloc[-1, df.columns.get_loc("macd_hist")] = 4.5
         df.iloc[-1, df.columns.get_loc("rsi")] = 68.0
-
-        # Lowering ENTRY_RSI_CEILING_LONG to 65 must now block RSI 68 (proving constant is wired, not hardcoded 72)
         with (patch.object(se, "compute_indicators", return_value=df),
               patch.object(se, "ENTRY_RSI_CEILING_LONG", 65.0)):
-            sig = se.evaluate_index_signal(df)
-        self.assertEqual(sig["signal"], "NONE")
+            self.assertEqual(se.evaluate_index_signal(df)["signal"], "NONE")
+
+        # Setup 3 SHORT uses its own SETUP3_RSI_FLOOR_SHORT == 30.0 (not ENTRY_RSI_FLOOR_SHORT == 28.0)
+        self.assertEqual(se.SETUP3_RSI_FLOOR_SHORT, 30.0)
+        self.assertEqual(se.ENTRY_RSI_FLOOR_SHORT, 28.0)
+        df_s3 = tsc._make_indicator_frame(30, start_ist="2026-11-23T10:00:00+05:30")
+        df_s3.iloc[-4, df_s3.columns.get_loc("ema21")] = 24020.0
+        df_s3.iloc[-1, df_s3.columns.get_loc("ema21")] = 24010.0
+        df_s3.iloc[-1, df_s3.columns.get_loc("ema9")] = 24000.0
+        df_s3.iloc[-1, df_s3.columns.get_loc("vwap")] = 24005.0
+        df_s3.iloc[-2, df_s3.columns.get_loc("low")] = 23990.0
+        df_s3.iloc[-2, df_s3.columns.get_loc("macd_hist")] = -2.0
+        df_s3.iloc[-1, df_s3.columns.get_loc("close")] = 23980.0
+        df_s3.iloc[-1, df_s3.columns.get_loc("macd_hist")] = -4.5
+        df_s3.iloc[-2, df_s3.columns.get_loc("st_dir")] = -1
+        df_s3.iloc[-1, df_s3.columns.get_loc("st_dir")] = -1
+
+        df_s3.iloc[-1, df_s3.columns.get_loc("rsi")] = 29.0
+        with patch.object(se, "compute_indicators", return_value=df_s3):
+            self.assertEqual(se.evaluate_index_signal(df_s3)["signal"], "NONE")
+
+        df_s3.iloc[-1, df_s3.columns.get_loc("rsi")] = 31.0
+        with patch.object(se, "compute_indicators", return_value=df_s3):
+            sig = se.evaluate_index_signal(df_s3)
+        self.assertEqual((sig["signal"], sig["setup"]), ("SHORT", "FAST_STRIKE_TREND"))
+
+        # Setup 2 (SUPERTREND_FLIP) keeps ENTRY_RSI_CEILING_LONG=72 / ENTRY_RSI_FLOOR_SHORT=28
+        df_s2 = tsc._make_indicator_frame(30, start_ist="2026-11-23T10:00:00+05:30")
+        df_s2.iloc[-2, df_s2.columns.get_loc("st_dir")] = 1
+        df_s2.iloc[-1, df_s2.columns.get_loc("st_dir")] = -1
+        df_s2.iloc[-1, df_s2.columns.get_loc("close")] = 23900.0
+        df_s2.iloc[-1, df_s2.columns.get_loc("ema9")] = 23920.0
+        df_s2.iloc[-1, df_s2.columns.get_loc("vwap")] = 23950.0
+        df_s2.iloc[-1, df_s2.columns.get_loc("rsi")] = 29.0
+        with patch.object(se, "compute_indicators", return_value=df_s2):
+            self.assertEqual(se.evaluate_index_signal(df_s2)["setup"], "SUPERTREND_FLIP")
+        df_s2.iloc[-1, df_s2.columns.get_loc("rsi")] = 27.0
+        with patch.object(se, "compute_indicators", return_value=df_s2):
+            self.assertEqual(se.evaluate_index_signal(df_s2)["signal"], "NONE")
 
     def test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_higher(self):
         now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)

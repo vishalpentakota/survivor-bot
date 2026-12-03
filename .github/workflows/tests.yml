@@ -22,7 +22,15 @@ jobs:
       - name: Install runtime and test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install numpy pandas python-dateutil tzdata urllib3 requests pyotp pytest
+          pip install \
+            numpy==2.4.3 \
+            pandas==3.0.5 \
+            python-dateutil==4.0.0 \
+            tzdata==2026.6 \
+            urllib3==2.7.0 \
+            requests==2.34.2 \
+            pyotp==2.12.3 \
+            pytest==9.2.0
 
       - name: Run full test suite (Linux / POSIX fork enabled)
         run: |

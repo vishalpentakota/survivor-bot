@@ -11,6 +11,7 @@ import logging
 import tempfile
 from datetime import datetime, timedelta
 from cloud_guard import READ_ONLY, RolePolicy
+from verified_exit import _flock_exclusive
 
 logger = logging.getLogger("dhan_broker")
 
@@ -26,7 +27,6 @@ DHAN_APP_SECRET = os.environ.get("DHAN_APP_SECRET", "")
 
 # State file to persist token across runs
 TOKEN_STATE_FILE = os.path.join(os.path.dirname(__file__), ".dhan_token_state.json")
-TOKEN_LOCK_STALE_SECONDS = 120
 
 
 def _now_matching(reference: datetime) -> datetime:
@@ -124,45 +124,28 @@ class DhanTokenManager:
     def _refresh_token(self, *, force: bool) -> str:
         self._require_renewal()
         lock_file = TOKEN_STATE_FILE + ".lock"
+        # Stable-inode flock: kernel releases ownership automatically on close or SIGKILL.
+        fd = os.open(lock_file, os.O_CREAT | os.O_RDWR, 0o600)
         try:
-            fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            time.sleep(3)
-            self._load_state()
-            if self.access_token:
-                return self.access_token
-            # Reclaim an orphaned lockfile left behind by a SIGKILLed process.
-            reclaimed = False
             try:
-                lock_age = time.time() - os.stat(lock_file).st_mtime
-                if lock_age >= TOKEN_LOCK_STALE_SECONDS:
-                    logger.warning(f"Reclaiming stale token renewal lock ({lock_age:.0f}s old): {lock_file}")
-                    os.unlink(lock_file)
-                    reclaimed = True
-            except FileNotFoundError:
-                reclaimed = True
-            except OSError:
-                reclaimed = False
-            if reclaimed:
-                try:
-                    fd = os.open(lock_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-                except FileExistsError:
-                    self._load_state()
-                    if self.access_token:
-                        return self.access_token
-                    raise CachedTokenUnavailable("Token renewal is locked and no usable cached token is available.")
-            else:
+                _flock_exclusive(fd, nonblocking=True)
+            except BlockingIOError:
+                os.close(fd)
+                fd = None
+                time.sleep(3)
+                self._load_state()
+                if self.access_token:
+                    return self.access_token
                 raise CachedTokenUnavailable("Token renewal is locked and no usable cached token is available.")
 
-        try:
-            os.close(fd)
             if not force:
                 self._load_state()
                 if self.access_token:
                     return self.access_token
             return self._renew_token()
         finally:
-            os.unlink(lock_file)
+            if fd is not None:
+                os.close(fd)
 
     def _renew_token(self) -> str:
         """Generate a new token using PIN + TOTP flow."""

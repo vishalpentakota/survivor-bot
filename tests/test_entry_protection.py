@@ -322,10 +322,11 @@ class EntryProtection(unittest.TestCase):
         self.monitor()
         self.sdk.modify_order.assert_called_once()
         write = self.sdk.modify_order.call_args.kwargs
-        self.assertEqual((write["trigger_price"], write["price"], write["quantity"]), (99.75, 101.75, 5))
+        # Mirror R-multiple trail: entry=100, initial_sl=105 (stop_dist=5), ltp=82 -> peak=18 >= 1.5R -> trigger=91.0, limit=round_tick(91*1.02, 0.125)=92.875
+        self.assertEqual((write["trigger_price"], write["price"], write["quantity"]), (91.0, 92.875, 5))
         self.apply_modify()
         self.monitor()
-        self.assertEqual(self.state["active_trade"]["stop_loss"], 99.75)
+        self.assertEqual(self.state["active_trade"]["stop_loss"], 91.0)
         self.assertNotIn("stop_amendment", self.state["active_trade"])
 
     def apply_modify(self):

@@ -83,7 +83,8 @@ ORB_WINDOW_END = "10:35"
 MIN_OPT_SESSION_BARS = 5       # current-session 3m option bars required (replaces 15 bars spanning yesterday)
 EMA21_SLOPE_ATR_MIN = 0.12     # 3-bar EMA21 slope as fraction of 3m ATR (~2.5pts on Nifty); index-agnostic
 ENTRY_RSI_CEILING_LONG = 72.0  # no exhaustion chasing on LONG entries (day-3 audit: RSI 78-83 re-buys)
-ENTRY_RSI_FLOOR_SHORT = 28.0   # symmetric exhaustion floor for SHORT entries
+ENTRY_RSI_FLOOR_SHORT = 28.0   # symmetric exhaustion floor for Setup 1 & Setup 2 SHORT entries
+SETUP3_RSI_FLOOR_SHORT = 30.0  # Setup 3 (FAST_STRIKE_TREND) oversold SHORT floor (day-3 audit)
 EQUITY_STALE_MINS = 20.0       # flat equity position exited after 20 min going nowhere (was 30/unbounded)
 SEED_CAPITAL = 30000.0
 RECONCILE_REFERENCE_EQUITY = 30000.18  # Actual funded opening reference balance for EOD equity drift report
@@ -309,11 +310,13 @@ def _safe_get_positions(client) -> Optional[List[Dict]]:
 
 
 def send_telegram(message: str) -> bool:
-    """Emit an operator alert through the command's existing output channel."""
-    print(f"🚨 {message}", flush=True)
-    logger.critical(message)
-    # Command output has no delivery acknowledgement. Keep the alert pending.
-    return False
+    """Emit an operator alert through stdout + rotating log and acknowledge once emitted."""
+    try:
+        print(f"🚨 {message}", flush=True)
+        logger.critical(message)
+        return True
+    except OSError:
+        return False
 
 
 def _parse_ist_timestamp(raw: str) -> datetime:
@@ -1322,7 +1325,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
         and intraday_bear_ok
         and (close < ema9 < ema21)
         and (close < vwap)
-        and (ENTRY_RSI_FLOOR_SHORT <= rsi <= 44.0)
+        and (SETUP3_RSI_FLOOR_SHORT <= rsi <= 44.0)
         and (macd_hist < 0.0)
         and (ema21_slope <= -EMA21_SLOPE_ATR_MIN)
     )
@@ -2374,10 +2377,14 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
                 elif peak_pts >= 2.0:
                     new_sl = max(new_sl, round_tick(entry_px + 0.50, _ts))
             else:
-                if peak_pts >= entry_px * 0.03:
-                    new_sl = max(new_sl, round_tick(entry_px + peak_pts * 0.50, _ts))
-                elif peak_pts >= entry_px * 0.015:
-                    new_sl = max(new_sl, round_tick(entry_px * 1.003, _ts))
+                initial_sl = float(active.setdefault("initial_stop_loss", active["stop_loss"]))
+                stop_dist = entry_px - initial_sl
+                if stop_dist <= 0:
+                    stop_dist = max(0.0, float(active["target_price"]) - entry_px) / 2.0 or (entry_px * 0.012)
+                if peak_pts >= 1.5 * stop_dist:
+                    new_sl = max(new_sl, round_tick(entry_px + 0.5 * peak_pts, _ts))
+                elif peak_pts >= 1.0 * stop_dist:
+                    new_sl = max(new_sl, round_tick(entry_px + 0.1 * stop_dist, _ts))
         else:
             pts_gain = entry_px - curr_ltp
             peak_pts = max(float(active.get("peak_pts_gain", 0.0)), pts_gain)
@@ -2391,8 +2398,14 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
             # P9: equity SHORT going nowhere exits after EQUITY_STALE_MINS (options keep 30m theta rule)
             _stale_min = EQUITY_STALE_MINS if active.get("instrument_type") == "EQUITY" else 30.0
             stale_kill = (held_mins >= _stale_min and pts_gain <= 0)
-            if pts_gain >= 0.45 * (entry_px - float(active["target_price"])):
-                new_sl = min(new_sl, round_tick(entry_px * 0.996, _ts))
+            initial_sl = float(active.setdefault("initial_stop_loss", active["stop_loss"]))
+            stop_dist = initial_sl - entry_px
+            if stop_dist <= 0:
+                stop_dist = max(0.0, entry_px - float(active["target_price"])) / 2.0 or (entry_px * 0.012)
+            if peak_pts >= 1.5 * stop_dist:
+                new_sl = min(new_sl, round_tick(entry_px - 0.5 * peak_pts, _ts))
+            elif peak_pts >= 1.0 * stop_dist:
+                new_sl = min(new_sl, round_tick(entry_px - 0.1 * stop_dist, _ts))
 
         if hit_sl or hit_tp or stale_kill:
             reason = "TARGET_HIT" if hit_tp else ("STOP_LOSS_HIT" if hit_sl else "STALE_THETA_EXIT")
@@ -2871,6 +2884,7 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
             "lot_size": lot_size,
             "entry_price": entry_px,
             "stop_loss": sl_px,
+            "initial_stop_loss": sl_px,
             "target_price": tp_px,
             "entry_time": now_ist.isoformat(),
             "reason": eq_cand["reason"],
