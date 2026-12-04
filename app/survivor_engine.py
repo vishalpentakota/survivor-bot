@@ -91,6 +91,23 @@ from verified_exit import (
     ExitCoordinator, FlattenResult, MutationBlocked, TERMINAL, _flock_exclusive, _fsync_dir, execution_evidence, fill as order_fill, instrument,
     integer as broker_integer, locked as exit_lock, order_detail, persist as persist_exit_data, positions as verified_positions, response_data, same_execution,
 )
+import exit_accounting as _exit_accounting
+from exit_accounting import (
+    ESTIMATED_ROUNDTRIP_CHARGES,
+    _actual_charges,
+    _actual_rows,
+    _closure_amounts,
+    _closure_fields,
+    _execution_counts,
+    _extends_proof,
+    _journal_proof,
+    _proof_executions,
+    _reset_daily_state,
+    _save_actual_totals,
+    _trade_identity,
+)
+import strategy_signals as _strategy
+from strategy_signals import compute_indicators, compute_supertrend
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 EXIT_LEDGER = os.path.join(BASE_DIR, "survivor_exits.json")
@@ -134,7 +151,6 @@ ARMING_THRESHOLD = 15000.0  # Auto-arms mortality check once account is topped u
 
 OPTION_LOT_SIZE = 65        # Nifty 50 current lot size (verified via Dhan option_chain)
 EQUITY_LEVERAGE = 5.0       # MIS 5x intraday boost
-ESTIMATED_ROUNDTRIP_CHARGES = 55.0  # ₹40 brokerage + ~₹15 STT/SEBI/GST
 
 # ─── Multi-Index Scouting Universe (Fast-Strike v5) ────────────────────────
 # Scout Nifty 50 + 4 satellite indices in parallel every tick and trade the
@@ -1169,372 +1185,30 @@ class SurvivorDhanClient:
             return {"placed": None, "rejected": False, "filled_qty": 0, "status": "UNKNOWN"}
 
 
-def compute_supertrend(df: pd.DataFrame, period: int = 10, multiplier: float = 2.0, *, tr=None) -> Tuple[pd.Series, pd.Series]:
-    """
-    Compute Supertrend (period=10, multiplier=2.0) for fast 3-minute scalping.
-    Returns (supertrend_line, supertrend_dir) where dir is +1 (Bullish/Green) or -1 (Bearish/Red).
-    """
-    pd_mod = _pd()
-    np_mod = _np()
-    hl2 = (df["high"] + df["low"]) / 2.0
-    if tr is None:
-        prev_close = df["close"].shift(1)
-        high_low = df["high"] - df["low"]
-        high_close = (df["high"] - prev_close).abs()
-        low_close = (df["low"] - prev_close).abs()
-        tr = np_mod.maximum(high_low, np_mod.maximum(high_close.fillna(0.0), low_close.fillna(0.0)))
-    atr = tr.ewm(alpha=1.0 / period, adjust=False).mean().bfill()
-
-    upperband = (hl2 + multiplier * atr).values.copy()
-    lowerband = (hl2 - multiplier * atr).values.copy()
-    close = df["close"].values
-    n = len(df)
-    st_dir = np_mod.ones(n, dtype=int)
-    st_line = np_mod.zeros(n, dtype=float)
-    st_line[0] = lowerband[0]
-
-    for i in range(1, n):
-        if close[i - 1] > lowerband[i - 1]:
-            lowerband[i] = max(lowerband[i], lowerband[i - 1])
-        if close[i - 1] < upperband[i - 1]:
-            upperband[i] = min(upperband[i], upperband[i - 1])
-
-        if close[i] > upperband[i - 1]:
-            st_dir[i] = 1
-        elif close[i] < lowerband[i - 1]:
-            st_dir[i] = -1
-        else:
-            st_dir[i] = st_dir[i - 1]
-            if st_dir[i] == 1 and lowerband[i] < lowerband[i - 1]:
-                lowerband[i] = lowerband[i - 1]
-            if st_dir[i] == -1 and upperband[i] > upperband[i - 1]:
-                upperband[i] = upperband[i - 1]
-
-        st_line[i] = lowerband[i] if st_dir[i] == 1 else upperband[i]
-
-    return pd_mod.Series(st_line, index=df.index), pd_mod.Series(st_dir, index=df.index)
-
-
-def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    if df.empty or len(df) < 25:
-        return df
-    pd_mod = _pd()
-    np_mod = _np()
-    df = df.copy()
-    df["ema9"] = df["close"].ewm(span=9, adjust=False).mean()
-    df["ema21"] = df["close"].ewm(span=21, adjust=False).mean()
-
-    # MACD (12, 26, 9) + Histogram
-    ema12 = df["close"].ewm(span=12, adjust=False).mean()
-    ema26 = df["close"].ewm(span=26, adjust=False).mean()
-    df["macd"] = ema12 - ema26
-    df["macd_sig"] = df["macd"].ewm(span=9, adjust=False).mean()
-    df["macd_hist"] = df["macd"] - df["macd_sig"]
-
-    # Intraday VWAP (reset per day)
-    df["date"] = df.index.date
-    df["typ_vol"] = ((df["high"] + df["low"] + df["close"]) / 3.0) * df["volume"]
-    df["cum_vol"] = df.groupby("date")["volume"].cumsum().replace(0, np_mod.nan)
-    df["cum_typ_vol"] = df.groupby("date")["typ_vol"].cumsum()
-    df["vwap"] = df["cum_typ_vol"] / df["cum_vol"]
-    df["vwap"] = df["vwap"].fillna(df["close"])
-
-    # RSI (14)
-    delta = df["close"].diff()
-    gain = delta.clip(lower=0).ewm(alpha=1/14, adjust=False).mean()
-    loss = (-delta.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()
-    rs = gain / loss.replace(0, np_mod.nan)
-    df["rsi"] = 100.0 - (100.0 / (1.0 + rs))
-    df["rsi"] = df["rsi"].fillna(50.0)
-
-    # ATR (14) — single True Range computation shared with ADX and Supertrend
-    prev_close = df["close"].shift(1)
-    high_low = df["high"] - df["low"]
-    high_close = (df["high"] - prev_close).abs()
-    low_close = (df["low"] - prev_close).abs()
-    tr = np_mod.maximum(high_low, np_mod.maximum(high_close.fillna(0.0), low_close.fillna(0.0)))
-    df["atr"] = tr.rolling(14).mean().bfill()
-
-    # ── Phase 1 (1.2): ADX(14) — market regime filter ──
-    # +DM / -DM
-    up_move = df["high"].diff()
-    down_move = -df["low"].diff()
-    plus_dm = np_mod.where((up_move > down_move) & (up_move > 0), up_move, 0.0)
-    minus_dm = np_mod.where((down_move > up_move) & (down_move > 0), down_move, 0.0)
-    # Smooth with Wilder's EMA (alpha = 1/14)
-    atr14 = tr.ewm(alpha=1/14, adjust=False).mean()
-    plus_di = 100.0 * pd_mod.Series(plus_dm, index=df.index).ewm(alpha=1/14, adjust=False).mean() / atr14.replace(0, np_mod.nan)
-    minus_di = 100.0 * pd_mod.Series(minus_dm, index=df.index).ewm(alpha=1/14, adjust=False).mean() / atr14.replace(0, np_mod.nan)
-    dx = (100.0 * (plus_di - minus_di).abs() / (plus_di + minus_di).replace(0, np_mod.nan)).fillna(0.0)
-    df["adx"] = dx.ewm(alpha=1/14, adjust=False).mean().fillna(0.0)
-    df["regime"] = np_mod.where(df["adx"] >= 20.0, "TRENDING", "CHOPPY")
-
-    # Supertrend (10, 2.0)
-    st_line, st_dir = compute_supertrend(df, period=10, multiplier=2.0, tr=tr)
-    df["supertrend"] = st_line
-    df["st_dir"] = st_dir
-
-    # Volume Spike ratio vs 20-bar average
-    vol_ma = df["volume"].rolling(20).mean().replace(0, np_mod.nan)
-    df["rel_vol"] = (df["volume"] / vol_ma).fillna(1.0)
-
-    return df
-
-
 def evaluate_index_signal(df: pd.DataFrame) -> Dict:
-    """
-    Fast-Strike 3-Minute Multi-Indicator Scalping Engine on Nifty 50:
-    1) Setup 1 (ORB_IGNITE, 09:20-10:35 IST): Breakout of first 6-min Opening Range High/Low
-       confirmed by Supertrend(10,2) + VWAP + RSI(>54 or <46).
-    2) Setup 2 (ST_FLIP_CONTINUATION): Supertrend(10,2) flip or pullback continuation where
-       Supertrend is aligned, EMA9 > EMA21 (or <), Close > VWAP (or <), and MACD Hist is rising/falling.
-    3) Setup 3 (EMA_MOMENTUM_BURST): Strong 3-min momentum candle breaking prev high/low with
-       EMA9 + VWAP + Supertrend alignment and RSI in power zone (55-76 for LONG, 24-45 for SHORT).
-    """
-    if df.empty or len(df) < 25:
-        return {"signal": "NONE", "reason": "Insufficient candles"}
-
-    df = compute_indicators(df)
-    curr = df.iloc[-1]
-    prev = df.iloc[-2]
-
-    close = float(curr["close"])
-    ema9 = float(curr["ema9"])
-    ema21 = float(curr["ema21"])
-    vwap = float(curr["vwap"])
-    rsi = float(curr["rsi"])
-    atr = float(curr["atr"])
-    st_dir = int(curr["st_dir"])
-    prev_st_dir = int(prev["st_dir"])
-    st_val = float(curr["supertrend"])
-    macd_hist = float(curr["macd_hist"])
-    prev_macd_hist = float(prev["macd_hist"])
-    adx = float(curr.get("adx", 0.0))
-    regime = str(curr.get("regime", "TRENDING"))
-
-    # ── Phase 1 (1.2): Regime filter — skip entries in choppy markets ──
-    # ADX < 20 means no clear trend → EMA crossover signals whipsaw.
-    # Log the regime so operator probes can track how often we sit out.
-    if regime == "CHOPPY":
-        return {
-            "signal": "NONE",
-            "reason": f"[REGIME_FILTER] ADX={adx:.1f} < 20 → CHOPPY, no entry",
-            "adx": round(adx, 1),
-            "regime": regime,
-        }
-
-    # Compute today's Opening Range (first 2 bars of 3-min = 09:15 to 09:21 IST)
-    today_date = df.index[-1].date()
-    today_mask = (df["date"] == today_date) if "date" in df.columns else (df.index.date == today_date)
-    today_bars = df[today_mask]
-    orb_high, orb_low = None, None
-    today_open = float(today_bars.iloc[0]["open"]) if not today_bars.empty else close
-    if len(today_bars) >= 3:
-        orb_slice = today_bars.iloc[:2]
-        orb_high = float(orb_slice["high"].max())
-        orb_low = float(orb_slice["low"].min())
-
-    hhmm = df.index[-1].strftime("%H:%M")
-    st_label = "GREEN" if st_dir == 1 else "RED"
-
-    # GAP-DISTORTION SHIELD:
-    # Before 10:15 IST, EMA9/EMA21/Supertrend are heavily distorted by yesterday's closing bars if the market gaps.
-    # Rule: Never trigger a LONG unless Spot > Today's ORB High (or > Today's Open + 2 consecutive higher closes).
-    # Rule: Never trigger a SHORT unless Spot < Today's ORB Low AND current 3m bar makes a lower low & lower high than prev bar.
-    intraday_bull_ok = True
-    intraday_bear_ok = True
-    if orb_high and orb_low and hhmm <= "10:30":
-        intraday_bull_ok = (close > orb_high) and (close > today_open) and (close > prev["close"])
-        intraday_bear_ok = (close < orb_low) and (close < today_open) and (close < prev["low"]) and (curr["high"] <= prev["high"])
-
-    # --- Setup 1: Morning Opening Range Breakout (09:20 - 10:35 IST) ---
-    if orb_high and orb_low and (ORB_WINDOW_START <= hhmm <= ORB_WINDOW_END):
-        if st_dir == 1 and intraday_bull_ok and prev["close"] <= orb_high * 1.0008 and close > ema9 and 54.0 <= rsi <= ENTRY_RSI_CEILING_LONG:
-            return {
-                "signal": "LONG",
-                "setup": "ORB_IGNITE",
-                "confidence": 88.0,
-                "spot": round(close, 2),
-                "ema9": round(ema9, 2),
-                "ema21": round(ema21, 2),
-                "vwap": round(vwap, 2),
-                "supertrend": round(st_val, 2),
-                "st_dir": st_label,
-                "rsi": round(rsi, 1),
-                "atr": round(atr, 2),
-                "reason": f"[ORB_IGNITE LONG] 3m Close {close:.1f} broke ORB High {orb_high:.1f} | ST(10,2)={st_label} ({st_val:.1f}) | RSI={rsi:.1f}",
-            }
-        if st_dir == -1 and intraday_bear_ok and prev["close"] >= orb_low * 0.9992 and close < ema9 and ENTRY_RSI_FLOOR_SHORT <= rsi <= 46.0:
-            return {
-                "signal": "SHORT",
-                "setup": "ORB_IGNITE",
-                "confidence": 88.0,
-                "spot": round(close, 2),
-                "ema9": round(ema9, 2),
-                "ema21": round(ema21, 2),
-                "vwap": round(vwap, 2),
-                "supertrend": round(st_val, 2),
-                "st_dir": st_label,
-                "rsi": round(rsi, 1),
-                "atr": round(atr, 2),
-                "reason": f"[ORB_IGNITE SHORT] 3m Close {close:.1f} broke ORB Low {orb_low:.1f} | ST(10,2)={st_label} ({st_val:.1f}) | RSI={rsi:.1f}",
-            }
-
-    # --- Setup 2: Supertrend (10,2) Fresh Flip + EMA9/VWAP Confirmation ---
-    if st_dir == 1 and prev_st_dir == -1 and intraday_bull_ok and close > ema9 and close >= vwap and 53.0 <= rsi <= ENTRY_RSI_CEILING_LONG:
-        return {
-            "signal": "LONG",
-            "setup": "SUPERTREND_FLIP",
-            "confidence": 85.0,
-            "spot": round(close, 2),
-            "ema9": round(ema9, 2),
-            "ema21": round(ema21, 2),
-            "vwap": round(vwap, 2),
-            "supertrend": round(st_val, 2),
-            "st_dir": st_label,
-            "rsi": round(rsi, 1),
-            "atr": round(atr, 2),
-            "reason": f"[SUPERTREND_FLIP LONG] 3m ST(10,2) flipped GREEN @ {close:.1f} (> EMA9 {ema9:.1f}, RSI {rsi:.1f})",
-        }
-    if st_dir == -1 and prev_st_dir == 1 and intraday_bear_ok and close < ema9 and close <= vwap and ENTRY_RSI_FLOOR_SHORT <= rsi <= 47.0:
-        return {
-            "signal": "SHORT",
-            "setup": "SUPERTREND_FLIP",
-            "confidence": 85.0,
-            "spot": round(close, 2),
-            "ema9": round(ema9, 2),
-            "ema21": round(ema21, 2),
-            "vwap": round(vwap, 2),
-            "supertrend": round(st_val, 2),
-            "st_dir": st_label,
-            "rsi": round(rsi, 1),
-            "atr": round(atr, 2),
-            "reason": f"[SUPERTREND_FLIP SHORT] 3m ST(10,2) flipped RED @ {close:.1f} (< EMA9 {ema9:.1f}, RSI {rsi:.1f})",
-        }
-
-    # --- Setup 3: Triple-Lock Momentum Scalp (Supertrend + EMA9/21 + VWAP + MACD/Breakout + Gap & Exhaustion Shield) ---
-    # Anti-Exhaustion & Anti-Chop Rules (Day 3 Audit):
-    # - Do NOT enter LONG if 3m RSI > ENTRY_RSI_CEILING_LONG or MACD_Hist <= 0 or EMA21 is flat/falling.
-    # - Do NOT enter SHORT if 3m RSI < ENTRY_RSI_FLOOR_SHORT or MACD_Hist >= 0 or EMA21 is flat/rising.
-    ema21_slope_pts = float(curr["ema21"]) - float(df.iloc[-4]["ema21"]) if len(df) >= 4 else 0.0
-    # ATR-normalised so the threshold means the same on NIFTY / BANKNIFTY / MIDCPNIFTY
-    ema21_slope = ema21_slope_pts / atr if atr > 0 else 0.0
-
-    bull_align = (
-        (st_dir == 1)
-        and intraday_bull_ok
-        and (close > ema9 > ema21)
-        and (close > vwap)
-        and (55.0 <= rsi <= ENTRY_RSI_CEILING_LONG)
-        and (macd_hist > 0.0)
-        and (ema21_slope >= EMA21_SLOPE_ATR_MIN)
+    """Delegate index signal evaluation to strategy_signals with engine constants."""
+    return _strategy.evaluate_index_signal(
+        df,
+        orb_window_start=ORB_WINDOW_START,
+        orb_window_end=ORB_WINDOW_END,
+        ema21_slope_atr_min=EMA21_SLOPE_ATR_MIN,
+        entry_rsi_ceiling_long=ENTRY_RSI_CEILING_LONG,
+        entry_rsi_floor_short=ENTRY_RSI_FLOOR_SHORT,
+        setup3_rsi_floor_short=SETUP3_RSI_FLOOR_SHORT,
+        indicator_fn=compute_indicators,
     )
-    bull_spark = (close > prev["high"]) and (macd_hist > prev_macd_hist)
-
-    bear_align = (
-        (st_dir == -1)
-        and intraday_bear_ok
-        and (close < ema9 < ema21)
-        and (close < vwap)
-        and (SETUP3_RSI_FLOOR_SHORT <= rsi <= 44.0)
-        and (macd_hist < 0.0)
-        and (ema21_slope <= -EMA21_SLOPE_ATR_MIN)
-    )
-    bear_spark = (close < prev["low"]) and (macd_hist < prev_macd_hist)
-
-    if bull_align and bull_spark:
-        return {
-            "signal": "LONG",
-            "setup": "FAST_STRIKE_TREND",
-            "confidence": round(min(92.0, 68.0 + (rsi - 55.0)), 1),
-            "spot": round(close, 2),
-            "ema9": round(ema9, 2),
-            "ema21": round(ema21, 2),
-            "vwap": round(vwap, 2),
-            "supertrend": round(st_val, 2),
-            "st_dir": st_label,
-            "rsi": round(rsi, 1),
-            "atr": round(atr, 2),
-            "reason": f"[FAST_STRIKE LONG] 3m Close {close:.1f} > EMA9 {ema9:.1f} > EMA21 {ema21:.1f} | ST={st_label} | RSI={rsi:.1f} | MACD_H={macd_hist:+.1f}",
-        }
-    elif bear_align and bear_spark:
-        return {
-            "signal": "SHORT",
-            "setup": "FAST_STRIKE_TREND",
-            "confidence": round(min(92.0, 68.0 + (45.0 - rsi)), 1),
-            "spot": round(close, 2),
-            "ema9": round(ema9, 2),
-            "ema21": round(ema21, 2),
-            "vwap": round(vwap, 2),
-            "supertrend": round(st_val, 2),
-            "st_dir": st_label,
-            "rsi": round(rsi, 1),
-            "atr": round(atr, 2),
-            "reason": f"[FAST_STRIKE SHORT] 3m Close {close:.1f} < EMA9 {ema9:.1f} < EMA21 {ema21:.1f} | ST={st_label} | RSI={rsi:.1f} | MACD_H={macd_hist:+.1f}",
-        }
-
-    return {
-        "signal": "NONE",
-        "setup": "NONE",
-        "confidence": 0.0,
-        "spot": round(close, 2),
-        "ema9": round(ema9, 2),
-        "ema21": round(ema21, 2),
-        "vwap": round(vwap, 2),
-        "supertrend": round(st_val, 2),
-        "st_dir": st_label,
-        "rsi": round(rsi, 1),
-        "atr": round(atr, 2),
-        "reason": f"No 3m setup (Spot {close:.1f}, ST={st_label}@{st_val:.1f}, EMA9={ema9:.1f}, EMA21={ema21:.1f}, RSI={rsi:.1f}, MACD_H={macd_hist:+.1f})",
-    }
 
 
 def option_session_frame(df_opt: pd.DataFrame) -> pd.DataFrame:
-    """Current-session bars only, with EMA9/VWAP/Supertrend computed on those bars alone
-    (no overnight-gap contamination). Returns empty frame if too few session bars."""
-    pd_mod = _pd()
-    np_mod = _np()
-    if df_opt is None or df_opt.empty:
-        return pd_mod.DataFrame()
-    last_day = df_opt.index[-1].date()
-    sess = df_opt[df_opt.index.date == last_day].copy()
-    if len(sess) < MIN_OPT_SESSION_BARS:
-        return sess.iloc[0:0]
-    sess["ema9"] = sess["close"].ewm(span=9, adjust=False).mean()
-    typ_vol = ((sess["high"] + sess["low"] + sess["close"]) / 3.0) * sess["volume"]
-    cum_vol = sess["volume"].cumsum().replace(0, np_mod.nan)
-    sess["vwap"] = (typ_vol.cumsum() / cum_vol).fillna(sess["close"])
-    st_line, st_dir = compute_supertrend(sess, period=10, multiplier=2.0)
-    sess["supertrend"] = st_line
-    sess["st_dir"] = st_dir
-    return sess
+    """Current-session bars only with option-level EMA9/VWAP/Supertrend."""
+    return _strategy.option_session_frame(df_opt, min_opt_session_bars=MIN_OPT_SESSION_BARS)
 
 
 def verify_option_chart_momentum(client: SurvivorDhanClient, security_id: str) -> Tuple[bool, str]:
-    """
-    Verify on the Option Contract's OWN 3-minute chart that:
-    1) The option chart actually has >= MIN_OPT_SESSION_BARS of today's session history (NEVER blindly allow insufficient bars!).
-    2) The option itself has positive momentum (`LTP >= EMA9` and `LTP >= VWAP` or `Supertrend == GREEN`).
-    3) Anti-Spike Overextension Cap (Day 3 Audit): `LTP <= EMA9 * 1.15` (rejects buying an option stretched >15%
-       above its 3m EMA9 at the climax of a 5-candle spike right before a 1-min pullback wick).
-    """
-    # 1-day lookback (days_back=1) avoids from_date==to_date edge cases on Dhan while still cutting
-    # the prior 4-day payload; option_session_frame filters down to today's session bars.
-    df_opt = client.fetch_candles(security_id, exchange_segment="NSE_FNO", instrument_type="OPTIDX", days_back=1, resample_tf="3min", require_current=True)
-    df_opt = option_session_frame(df_opt)
-    if df_opt.empty:
-        return False, f"OptChart Insufficient Session Bars (< {MIN_OPT_SESSION_BARS} today) — refusing blind entry"
-    curr = df_opt.iloc[-1]
-    c = float(curr["close"])
-    e9 = float(curr["ema9"])
-    vwap = float(curr["vwap"])
-    st_dir = int(curr["st_dir"])
-    if e9 > 0 and c > e9 * 1.15:
-        stretch_pct = (c / e9 - 1.0) * 100.0
-        return False, f"OptChart Overextended +{stretch_pct:.1f}% above EMA9 ({c:.1f} vs EMA9 {e9:.1f}) — skipping spike top"
-    if c >= e9 * 0.992 and (c >= vwap * 0.99 or st_dir == 1):
-        return True, f"OptChart OK (LTP {c:.1f}, EMA9 {e9:.1f}, VWAP {vwap:.1f})"
-    return False, f"OptChart Weak (LTP {c:.1f} < EMA9 {e9:.1f} & VWAP {vwap:.1f})"
+    """Verify option-contract 3-minute chart momentum and anti-spike cap."""
+    return _strategy.verify_option_chart_momentum(
+        client, security_id, min_opt_session_bars=MIN_OPT_SESSION_BARS
+    )
 
 
 def scan_equity_candidates(client: SurvivorDhanClient) -> Optional[Dict]:
@@ -1549,67 +1223,11 @@ def scan_equity_candidates(client: SurvivorDhanClient) -> Optional[Dict]:
         sym, sec_id = sym_sec
         try:
             _PARALLEL_FETCH_LIMITER.acquire()
-            df = client.fetch_candles(sec_id, exchange_segment="NSE_EQ", instrument_type="EQUITY", days_back=4, resample_tf="3min", require_current=True)
-            if df.empty or len(df) < 25:
-                return None
-            # Cheap price gate before running full indicator suite
-            if float(df.iloc[-1]["close"]) <= 40:
-                return None
-            df = compute_indicators(df)
-            curr = df.iloc[-1]
-            prev = df.iloc[-2]
-
-            close = float(curr["close"])
-            ema9 = float(curr["ema9"])
-            ema21 = float(curr["ema21"])
-            vwap = float(curr["vwap"])
-            rsi = float(curr["rsi"])
-            atr = float(curr["atr"])
-            rel_vol = float(curr["rel_vol"])
-            st_dir = int(curr["st_dir"])
-
-            if atr <= 0 or close <= 40:
-                return None
-
-            regime = str(curr.get("regime", "TRENDING"))
-            if regime == "CHOPPY":
-                return None
-
-            # Long 3-min Supertrend + EMA + Volume Burst
-            if st_dir == 1 and close > ema9 > ema21 and close > vwap and 57.0 <= rsi <= 76.0 and rel_vol >= 1.25 and close >= prev["high"]:
-                score = (rel_vol * 20.0) + (rsi - 50.0)
-                return {
-                    "symbol": sym,
-                    "security_id": sec_id,
-                    "exchange_segment": "NSE_EQ",
-                    "instrument_type": "EQUITY",
-                    "regime": regime,
-                    "direction": "LONG",
-                    "ltp": round(close, 2),
-                    "atr": round(atr, 2),
-                    "rsi": round(rsi, 1),
-                    "rel_vol": round(rel_vol, 2),
-                    "score": round(score, 2),
-                    "reason": f"{sym} 3m LONG (ST=GREEN, LTP {close:.2f} > VWAP {vwap:.2f}, RVol {rel_vol:.1f}x, RSI {rsi:.1f})",
-                }
-
-            # Short 3-min Supertrend + EMA + Volume Breakdown
-            if st_dir == -1 and close < ema9 < ema21 and close < vwap and 24.0 <= rsi <= 43.0 and rel_vol >= 1.25 and close <= prev["low"]:
-                score = (rel_vol * 20.0) + (50.0 - rsi)
-                return {
-                    "symbol": sym,
-                    "security_id": sec_id,
-                    "exchange_segment": "NSE_EQ",
-                    "instrument_type": "EQUITY",
-                    "regime": regime,
-                    "direction": "SHORT",
-                    "ltp": round(close, 2),
-                    "atr": round(atr, 2),
-                    "rsi": round(rsi, 1),
-                    "rel_vol": round(rel_vol, 2),
-                    "score": round(score, 2),
-                    "reason": f"{sym} 3m SHORT (ST=RED, LTP {close:.2f} < VWAP {vwap:.2f}, RVol {rel_vol:.1f}x, RSI {rsi:.1f})",
-                }
+            df = client.fetch_candles(
+                sec_id, exchange_segment="NSE_EQ", instrument_type="EQUITY",
+                days_back=4, resample_tf="3min", require_current=True,
+            )
+            return _strategy.evaluate_equity_candidate(sym, sec_id, df, indicator_fn=compute_indicators)
         except Exception as e:
             logger.warning("Equity scan failed for %s (%s): %s: %s", sym, sec_id, type(e).__name__, e)
         return None
@@ -1631,50 +1249,8 @@ def scan_equity_candidates(client: SurvivorDhanClient) -> Optional[Dict]:
 # ─── Risk Sizing & Survival Tiers ──────────────────────────────────────────
 
 def get_survival_tier(net_equity: float) -> Dict:
-    """
-    Dynamic position sizing & weapon selection based on current life force (distance above ₹3,300 death floor).
-    """
-    life_remaining = max(0.0, net_equity - DEATH_FLOOR)
-    life_pct = round((life_remaining / (SEED_CAPITAL - DEATH_FLOOR)) * 100.0, 1)
-
-    if net_equity <= DEATH_FLOOR:
-        return {
-            "tier": "DEAD",
-            "life_pct": 0.0,
-            "risk_per_trade_inr": 0.0,
-            "daily_max_loss_inr": 0.0,
-            "allowed_weapons": [],
-        }
-    elif net_equity < 8000.0:
-        # Critical Survival Mode: Options lots are too chunky/risky; use 5x Intraday Equities only
-        risk_inr = max(120.0, round(life_remaining * 0.08, 2))
-        return {
-            "tier": "CRITICAL_SURVIVAL (Equities Only)",
-            "life_pct": life_pct,
-            "risk_per_trade_inr": risk_inr,
-            "daily_max_loss_inr": round(risk_inr * 2.0, 2),
-            "allowed_weapons": ["EQUITY_5X"],
-        }
-    elif net_equity < 18000.0:
-        # Wounded Predator: Moderate Options (<=40% equity cost) + 5x Equities
-        risk_inr = round(net_equity * 0.025, 2)
-        return {
-            "tier": "WOUNDED_PREDATOR (Options + 5x Equities)",
-            "life_pct": life_pct,
-            "risk_per_trade_inr": risk_inr,
-            "daily_max_loss_inr": round(net_equity * 0.045, 2),
-            "allowed_weapons": ["OPTIONS", "EQUITY_5X"],
-        }
-    else:
-        # Apex Predator (>= ₹18,000): Full Smart Combo with Strict 2.5% per-trade / 4.5% daily loss cap
-        risk_inr = round(net_equity * 0.025, 2)  # ~₹660 risk per trade at ₹26,440 (max ~10 pts on Nifty lot)
-        return {
-            "tier": "APEX_PREDATOR (Full Smart Combo)",
-            "life_pct": life_pct,
-            "risk_per_trade_inr": risk_inr,
-            "daily_max_loss_inr": round(net_equity * 0.045, 2),  # ~₹1,190 max daily drawdown (2 consecutive losses = halt)
-            "allowed_weapons": ["OPTIONS", "EQUITY_5X"],
-        }
+    """Dynamic position sizing & weapon selection based on distance above DEATH_FLOOR."""
+    return _strategy.get_survival_tier(net_equity, seed_capital=SEED_CAPITAL, death_floor=DEATH_FLOOR)
 
 
 # ─── Seppuku / Permanent Coma Protocol (Option 2) ──────────────────────────
@@ -1950,103 +1526,16 @@ def _entry_tick_result(client, state, outcome, quiet_scan):
 
 
 def _today_entries(journal: list, setup: str = None, direction: str = None, security_id=None) -> list:
-    """P9: today's closed journal entries, optionally filtered by setup/direction/security.
-    direction matches EITHER instrument direction OR underlying_direction (options carry both)."""
+    """P9: today's closed journal entries, optionally filtered by setup/direction/security."""
     today_str = datetime.now(IST).strftime("%Y-%m-%d")
-    out = []
-    for t in journal:
-        if not str(t.get("entry_time", "")).startswith(today_str):
-            continue
-        if setup and t.get("setup") != setup:
-            continue
-        if security_id is not None and str(t.get("security_id")) != str(security_id):
-            continue
-        if direction and t.get("direction") != direction and t.get("underlying_direction") != direction:
-            continue
-        out.append(t)
-    return out
+    return _exit_accounting._today_entries_for_day(
+        journal, today_str, setup=setup, direction=direction, security_id=security_id
+    )
 
 
 def _day_peak_net(journal: list) -> float:
     """P9: peak running day-net after each completed trade (best banked point of the day)."""
-    cum = 0.0
-    peak = 0.0
-    for t in _today_entries(journal):
-        cum = round(cum + float(t.get("net_pnl", 0.0)), 2)
-        peak = max(peak, cum)
-    return peak
-
-
-def _trade_identity(trade):
-    fields = ("order_id", "security_id", "exchange_segment", "entry_time", "weapon", "direction")
-    if all(trade.get(field) not in (None, "") for field in fields):
-        return [str(trade[field]) for field in fields]
-    return None
-
-
-def _closure_amounts(proof):
-    """Recover the amounts from the broker executions persisted with the journal row."""
-    order_id, _, _, _, weapon, direction = proof["trade"]
-    entry = proof["entry"]
-    exits = proof["exits"]
-    executions = [entry, *exits]
-    ids = [item["id"] for item in executions]
-    side = "BUY" if weapon == "OPTIONS" or direction == "LONG" else "SELL"
-    opposite = "SELL" if side == "BUY" else "BUY"
-    if (entry["side"] != side or any(item["side"] != opposite for item in exits)
-            or any(item["instrument"] != proof["instrument"] for item in executions)
-            or entry["id"] != order_id or len(ids) != len(set(ids)) or not all(ids)
-            or any(item["status"] not in TERMINAL or item["status"] == "REJECTED"
-                   or broker_integer(item["quantity"]) <= 0 or not math.isfinite(item["price"])
-                   or item["price"] <= 0 for item in executions)):
-        raise ValueError("Invalid closure executions")
-    qty = entry["quantity"]
-    if sum(item["quantity"] for item in exits) != qty:
-        raise ValueError("Unbalanced closure executions")
-    exit_px = sum(item["quantity"] * item["price"] for item in exits) / qty
-    entry_px = entry["price"]
-    gross = (exit_px - entry_px) * qty
-    if weapon != "OPTIONS" and direction == "SHORT":
-        gross = -gross
-    charges = _actual_charges(proof)
-    if charges is None:
-        charges = ESTIMATED_ROUNDTRIP_CHARGES
-    return qty, entry_px, round(exit_px, 2), round(gross, 2), round(gross - charges, 2)
-
-
-def _actual_charges(proof):
-    charges = [item.get("broker_charge") for item in (proof["entry"], *proof["exits"])]
-    if any(charge is None for charge in charges):
-        return None
-    if any(type(charge) not in (int, float) or not math.isfinite(charge) or charge < 0
-           for charge in charges):
-        raise ValueError("Invalid broker charge evidence")
-    return round(sum(charges), 2)
-
-
-def _closure_fields(proof):
-    qty, entry, exit_price, gross, net = _closure_amounts(proof)
-    actual = _actual_charges(proof)
-    return dict(quantity=qty, entry_price=entry, exit_price=exit_price, gross_pnl=gross,
-                net_pnl=net, pnl_provenance="broker_actual" if actual is not None else "estimated_roundtrip",
-                actual_broker_charges=actual, estimated_roundtrip_charges=ESTIMATED_ROUNDTRIP_CHARGES,
-                fills_verified=True, reconciled_with_broker=actual is not None, exit_proof=proof)
-
-
-def _journal_proof(row):
-    proof = row.get("exit_proof")
-    try:
-        identity = _trade_identity(row)
-        if (identity is not None and proof["trade"] == identity
-                and proof["instrument"] == [identity[1], identity[2], "INTRADAY"]
-                and isinstance(proof["epoch"], str) and proof["epoch"]
-                and _closure_amounts(proof) == tuple(row[field] for field in
-                    ("quantity", "entry_price", "exit_price", "gross_pnl", "net_pnl"))
-                and row.get("actual_broker_charges") == _actual_charges(proof)):
-            return proof
-    except (KeyError, TypeError, ValueError, OverflowError):
-        pass
-    return None
+    return _exit_accounting._day_peak_net_for_day(journal, datetime.now(IST).strftime("%Y-%m-%d"))
 
 
 def _verified_trade_fills(client, ledger, active, *, settle=True, claimed=(), closure=None,
@@ -2134,10 +1623,6 @@ def _verified_trade_fills(client, ledger, active, *, settle=True, claimed=(), cl
              "entry": execution_evidence(entry_id, entry, entry_detail), "exits": executions,
              "epoch": ledger.get("replay_epoch")}
     return proof, execution_source
-
-
-def _proof_executions(proof):
-    return {item["id"]: item for item in [proof["entry"], *proof["exits"]]}
 
 
 def _finalize_closed_trade(client: Optional[SurvivorDhanClient], state: Dict, active: Dict, reason: str,
@@ -2236,20 +1721,6 @@ def _finalize_closed_trade(client: Optional[SurvivorDhanClient], state: Dict, ac
             raise
         return False
     return True
-
-
-def _reset_daily_state(state: Dict, today_str: str, start_equity: float, *, trades_count: int = 0) -> None:
-    """Reset per-day trading counters and cooldown state on a new trading date."""
-    state.update(
-        daily_date=today_str,
-        daily_start_equity=start_equity,
-        daily_trades_count=trades_count,
-        daily_consecutive_losses=0,
-        daily_halted=False,
-        daily_halt_reason="",
-        last_sl_direction=None,
-        last_sl_time=None,
-    )
 
 
 def _apply_exit_risk(state, active, journal):
@@ -3084,37 +2555,6 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
         save_state(state)
     if not quiet_scan:
         print(f"👁️ [SCAN COMPLETE — NO A+ SETUP] Equity: ₹{net_liq:,.2f} | Life: {tier['life_pct']}% | {idx_sig['reason']}")
-
-
-def _execution_counts(proofs):
-    counts = {}
-    for proof in proofs:
-        if proof:
-            for oid in _proof_executions(proof):
-                counts[oid] = counts.get(oid, 0) + 1
-    return counts
-
-
-def _actual_rows(journal):
-    """Accept each fee-backed order execution at most once."""
-    proofs = [_journal_proof(row) for row in journal]
-    counts = _execution_counts(proofs)
-    return [row for row, proof in zip(journal, proofs) if proof and _actual_charges(proof) is not None
-            and all(counts[oid] == 1 for oid in _proof_executions(proof))]
-
-
-def _extends_proof(proof, fresh):
-    previous = _proof_executions(proof)
-    current = _proof_executions(fresh)
-    return previous.keys() == current.keys() and all(
-        all(current[oid].get(key) == value for key, value in item.items())
-        for oid, item in previous.items()
-    )
-
-
-def _save_actual_totals(state, actual):
-    state["actual_realized_pnl_total"] = round(sum(row["net_pnl"] for row in actual), 2)
-    state["actual_broker_charges_total"] = round(sum(row["actual_broker_charges"] for row in actual), 2)
 
 
 def _reconcile_incomplete(day, reason):
