@@ -54,3 +54,93 @@ jobs:
           if real_skips:
               sys.exit(f'Expected 0 skipped tests on Linux, found {len(real_skips)}: {real_skips}')
           "
+
+  offline-gate-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for deployed baseline a136f62)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Build offline base venv with reviewed requirements-offline.txt pins
+        run: |
+          python -m venv /tmp/offline-base-venv
+          /tmp/offline-base-venv/bin/python -m pip install --upgrade pip
+          /tmp/offline-base-venv/bin/pip install -r release/requirements-offline.txt
+
+      - name: Run packaged offline gate (release/offline.py) end to end
+        run: |
+          python - <<'PY'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+
+          repo = Path.cwd()
+          sys.path.insert(0, str(repo / "release"))
+          import parity
+
+          with tempfile.TemporaryDirectory(prefix="survivor-offline-gate-") as tmp:
+              root = Path(tmp)
+              deployed = root / "deployed"
+              (deployed / "app").mkdir(parents=True)
+              files = subprocess.check_output(
+                  ["git", "ls-tree", "-r", "--name-only", "a136f62", "app"], text=True
+              ).splitlines()
+              for rel in files:
+                  if rel.endswith(".py"):
+                      (deployed / rel).write_bytes(
+                          subprocess.check_output(["git", "show", f"a136f62:{rel}"])
+                      )
+
+              parity.LOCAL_PYTHON = Path("/tmp/offline-base-venv/bin/python")
+              cand = parity.source_bundle(repo, parity.CANDIDATE_MODULES)
+              rb = parity.source_bundle(deployed, parity.ROLLBACK_CORE_MODULES)
+              rb_mods = tuple(m for m in parity.ROLLBACK_MODULES if f"app/{m}.py" in rb)
+              cand_zip = root / "candidate-source.zip"
+              rb_zip = root / "rollback-source.zip"
+              parity.write_bundle(cand_zip, "candidate", parity.export_files(cand, parity.CANDIDATE_MODULES, tests=True))
+              parity.write_bundle(rb_zip, "rollback", parity.export_files(rb, rb_mods))
+
+              report = {}
+              parity.exercise(cand_zip, rb_zip, report)
+
+              print("=== DEPENDENCY BUILD ===")
+              for k, v in report["dependency_provenance"].items():
+                  print(f"  {k}: python={v['python']} pkgs={sorted(v['installed_distributions'])}")
+
+              print("=== CLI SMOKE ACTIONS ===")
+              for act, res in report["cli"].items():
+                  print(f"  {act}: rc={res['returncode']}")
+                  assert res["returncode"] == 0, res["stderr"] or res["stdout"]
+
+              for suite in ("tests", "safety_tests"):
+                  res = report[suite]
+                  tail = [l for l in (res["stderr"] + "\n" + res["stdout"]).splitlines() if l.strip()][-4:]
+                  print(f"=== {suite.upper()} (rc={res['returncode']}) ===")
+                  for line in tail:
+                      print(" ", line)
+                  assert res["returncode"] == 0, res["stderr"] or res["stdout"]
+
+              fix = report["rollback_drill"]["candidate_fixture"]
+              print(f"=== CANDIDATE FIXTURE (rc={fix['returncode']}) ===")
+              print(" ", fix["stdout"].strip().replace("\n", " | "))
+              assert fix["returncode"] == 0, fix["stderr"] or fix["stdout"]
+
+              cases = report["rollback_drill"]["cases"]
+              clean = cases["clean_flat"]
+              neg = {k: v for k, v in cases.items() if k != "clean_flat"}
+              print(f"=== ROLLBACK DRILL (clean_flat rc={clean['returncode']}, negative cases={len(neg)}) ===")
+              print("  clean_flat:", " | ".join(clean["stdout"].strip().splitlines()[-3:]))
+              assert clean["returncode"] == 0 and "Scratch rollback reconcile completed" in clean["stdout"], clean
+              refused = 0
+              for name, res in neg.items():
+                  assert res["returncode"] == 2 and "ROLLBACK REFUSED:" in res["stderr"] and "preflight accepted" not in res["stdout"], (name, res)
+                  refused += 1
+              print(f"  negative cases refused cleanly: {refused}/{len(neg)}")
+              print("OFFLINE GATE END-TO-END: ALL PASSED")
+          PY
