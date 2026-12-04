@@ -145,6 +145,8 @@ def compare(candidate, baseline):
 
 def apply_source_review(drift, review):
     for name, module in review["modules"].items():
+        if name not in drift and module["lifecycle"] == "retired_excluded":
+            continue
         inventory = module["inventory"]
         pending = [scope for scope, row in inventory.items()
                    if row["classification"] == "unreviewed"]

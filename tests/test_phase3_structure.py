@@ -143,6 +143,14 @@ class Phase3StructureTests(unittest.TestCase):
         result = source_review.review_module("survivor_engine", lf_src, crlf_src, review, {}, {})
         self.assertTrue(result["matches_ledger"])
 
+        # Absent risk_manager on both sides must not raise KeyError during source review / apply_source_review
+        active = {f"app/{m}.py": b"x = 1\n" for m in parity.CANDIDATE_MODULES}
+        rb_no_rm = {f"app/{m}.py": b"x = 1\n" for m in parity.ROLLBACK_MODULES}
+        drift = parity.compare(active, rb_no_rm)
+        sr = source_review.review_sources(active, rb_no_rm, active)
+        parity.apply_source_review(drift, sr)
+        self.assertNotIn("app/risk_manager.py", drift)
+
     def test_dhanhq_sdk_symbols_importable(self):
         if (REPO_ROOT / "manifest.json").exists():
             self.skipTest("dhanhq SDK is excluded from minimal offline bundle venv")

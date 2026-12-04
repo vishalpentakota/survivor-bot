@@ -149,7 +149,9 @@ def review_sources(candidate, baseline, payload):
         after = candidate.get(name)
         if before is None or after is None:
             if module == "risk_manager" and after is None:
-                before_sha = digest(normalized(before)) if before is not None else None
+                if before is None:
+                    continue
+                before_sha = digest(normalized(before))
                 records[name] = {
                     "source_sha256": {"deployed": before_sha, "candidate": None},
                     "matches_ledger": True,
