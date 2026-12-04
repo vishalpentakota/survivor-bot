@@ -23,7 +23,10 @@ BASELINE_MODULES = (
     "survivor_engine", "telegram_reporter", "trade_logger", "warrior_config",
     "warrior_scanner",
 )
-ADDED_MODULES = ("entry_protection", "eod_ownership", "market_preflight", "verified_exit")
+ADDED_MODULES = (
+    "entry_protection", "eod_ownership", "exit_accounting",
+    "market_preflight", "strategy_signals", "verified_exit",
+)
 EXCLUSIONS = [
     "Application source outside each archive allowlist",
     "Retired legacy risk_manager.py simulator",

@@ -62,7 +62,8 @@ def validate_state(state):
                 "unrealized_pnl", "realized_pnl_total", "daily_start_equity"}
     timestamps = {"created_at", "last_heartbeat", "last_sl_time", "death_timestamp"}
     optional = {"emergency_recovery", "applied_exit_proofs", "pos_check_failures", "entries_blocked_reason",
-                "actual_realized_pnl_total", "actual_broker_charges_total", "realized_pnl_total_provenance"}
+                "actual_realized_pnl_total", "actual_broker_charges_total", "realized_pnl_total_provenance",
+                "quote_outage"}
     required = balances | timestamps | {
         "status", "active_trade", "mortality_armed", "daily_date", "daily_halted", "daily_halt_reason",
         "daily_trades_count", "daily_consecutive_losses", "last_sl_direction", "total_trades",
@@ -77,7 +78,8 @@ def validate_state(state):
           and state["last_sl_direction"] in (None, "LONG", "SHORT")
           and state["unrealized_pnl"] == 0
           and type(state.get("pos_check_failures", 0)) is int and state.get("pos_check_failures", 0) == 0
-          and state.get("entries_blocked_reason") in (None, ""),
+          and state.get("entries_blocked_reason") in (None, "")
+          and state.get("quote_outage") is None,
           "state has invalid counters, balances, or unresolved entry/position evidence")
     timestamp(state["created_at"])
     for key in timestamps - {"created_at"}:

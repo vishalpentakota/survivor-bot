@@ -12,36 +12,24 @@ Dhan-integrated NSE intraday/options trading engine and supporting verification 
 - **Scripts:** Thin host wrappers ([`scripts/survivor_premarket.sh`](scripts/survivor_premarket.sh), [`scripts/survivor_tick.sh`](scripts/survivor_tick.sh), [`scripts/survivor_reconcile.sh`](scripts/survivor_reconcile.sh), [`scripts/survivor_eod.sh`](scripts/survivor_eod.sh), [`scripts/survivor_probe.sh`](scripts/survivor_probe.sh)) and a read-only kanban board mirror ([`scripts/survivor_board_mirror.py`](scripts/survivor_board_mirror.py)).
 - **Test suite:** Automated unit, safety, preflight, exit, and CLI tests live under `tests/` (including [`tests/entry_protection_acceptance.md`](tests/entry_protection_acceptance.md), [`tests/exit_invalidation_cases.md`](tests/exit_invalidation_cases.md), [`tests/test_cloud_probe_cli.py`](tests/test_cloud_probe_cli.py), and [`tests/test_stop_amend_ratchet.py`](tests/test_stop_amend_ratchet.py)).
 
-## Deployed Python Modules (8)
+## Deployed Python Modules (10)
 
-The active Survivor runtime consists of exactly these 8 Python modules in `app/`:
+The active Survivor runtime consists of these 10 Python modules in `app/`:
 
 | Module | Role |
 | --- | --- |
 | [`app/cloud_guard.py`](app/cloud_guard.py) | Per-invocation `RolePolicy`, `READ_ONLY` default, and `ReadOnlyBroker` method allowlist. |
 | [`app/cloud_probe.py`](app/cloud_probe.py) | Standalone read-only network and cache-only broker/feed probe. |
-| [`app/dhan_broker.py`](app/dhan_broker.py) | Dhan SDK integration, token cache management, and `.env` loader. |
+| [`app/dhan_broker.py`](app/dhan_broker.py) | Dhan token cache management (`DhanTokenManager`), flock renewal, and `.env` loader. |
 | [`app/entry_protection.py`](app/entry_protection.py) | Entry settlement and initial protective-stop coordination under the exit-ledger lock. |
 | [`app/eod_ownership.py`](app/eod_ownership.py) | Scheduled EOD liquidation ownership, incident persistence, and alert retries. |
+| [`app/exit_accounting.py`](app/exit_accounting.py) | Pure trade identity, closure proof accounting, and daily counter reset helpers. |
 | [`app/market_preflight.py`](app/market_preflight.py) | Exchange calendar, candle/bar freshness, quote timestamp, and expiry validation. |
+| [`app/strategy_signals.py`](app/strategy_signals.py) | Pure technical indicators, index/equity signal scoring, option momentum, and survival tiers. |
 | [`app/survivor_engine.py`](app/survivor_engine.py) | Main Survivor trading engine, state/reconcile/flatten/tick orchestration, and CLI. |
 | [`app/verified_exit.py`](app/verified_exit.py) | Execution proof and persistent coordination for position-reducing orders. |
 
-## Legacy-Generation Modules Tracked in `app/` (11, Not Deployed)
-
-The following 11 Python modules remain tracked in `app/` from earlier backtesting, scanner, and live-trader generations. They are **not deployed** as part of the Survivor runtime and are excluded from release archives:
-
-- [`app/backtester.py`](app/backtester.py) — Historical strategy backtester.
-- [`app/config.py`](app/config.py) — Legacy Nifty algorithmic trading configuration.
-- [`app/data_fetcher.py`](app/data_fetcher.py) — Historical 15-minute `yfinance` candle fetcher.
-- [`app/live_trader.py`](app/live_trader.py) — Legacy Dhan live trading execution engine.
-- [`app/risk_manager.py`](app/risk_manager.py) — Retired legacy risk/fee simulator (explicitly excluded from release archives).
-- [`app/run_backtest.py`](app/run_backtest.py) — Legacy backtest entry point.
-- [`app/signals.py`](app/signals.py) — Legacy EMA/RSI/ATR signal generator.
-- [`app/telegram_reporter.py`](app/telegram_reporter.py) — Legacy Telegram reporter (imports `live_trader`).
-- [`app/trade_logger.py`](app/trade_logger.py) — Legacy trade logger.
-- [`app/warrior_config.py`](app/warrior_config.py) — Legacy Warrior strategy parameters.
-- [`app/warrior_scanner.py`](app/warrior_scanner.py) — Legacy Warrior scanner and executor.
+> **Legacy Cleanup:** The 11 non-deployed legacy modules (`backtester.py`, `config.py`, `data_fetcher.py`, `live_trader.py`, `risk_manager.py`, `run_backtest.py`, `signals.py`, `telegram_reporter.py`, `trade_logger.py`, `warrior_config.py`, `warrior_scanner.py`) and unused `DhanBroker` class were removed from `app/` on `optimized_main` (preserved in git history). Reproducible Phase 2 benchmarks live in [`tools/bench_phase2.py`](tools/bench_phase2.py).
 
 ## Source Baseline (`b0989ec`) & Provenance Verification
 

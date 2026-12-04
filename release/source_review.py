@@ -78,7 +78,7 @@ def covered(references, catalog, payload):
     qa = [catalog[reference] for reference in references]
     return bool(qa) and all(
         item["path"] in payload
-        and digest(payload[item["path"]]) == item["sha256"]
+        and digest(normalized(payload[item["path"]])) == item["sha256"]
         and re.search(
             rb"(?m)^\s*def " + re.escape(item["test"].encode()) + rb"\(",
             payload[item["path"]],
@@ -90,7 +90,7 @@ def covered(references, catalog, payload):
 def review_module(module, before, after, review, qa_catalog, payload):
     """The committed ledger grants approval only for the pinned source and QA."""
     old, new = inventory(before), inventory(after)
-    pair = {"deployed": digest(before), "candidate": digest(after)}
+    pair = {"deployed": digest(normalized(before)), "candidate": digest(normalized(after))}
     pinned = pair == review.get("source_sha256")
     retired = module == "risk_manager"
     rows = {}
