@@ -141,6 +141,12 @@ class Phase3StructureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rollback_preflight.validate_state(active_outage_state)
 
+    def test_dhanhq_sdk_symbols_importable(self):
+        from dhanhq import dhanhq, DhanLogin
+
+        self.assertTrue(callable(dhanhq))
+        self.assertTrue(callable(DhanLogin))
+
 
 if __name__ == "__main__":
     unittest.main()

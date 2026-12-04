@@ -14,10 +14,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
+      - name: Set up Python 3.14
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Install runtime and test dependencies
         run: |
@@ -28,8 +28,9 @@ jobs:
             python-dateutil==4.0.0 \
             tzdata==2026.6 \
             urllib3==2.7.0 \
-            requests==2.34.2 \
-            pyotp==2.12.3 \
+            requests==2.33.0 \
+            pyotp==2.10.0 \
+            dhanhq==2.2.0 \
             pytest==9.2.0
 
       - name: Run full test suite (Linux / POSIX fork enabled)
