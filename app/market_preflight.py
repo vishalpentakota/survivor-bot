@@ -120,10 +120,10 @@ class ExchangeCalendar:
 
 
 def cached_exchange_calendar(app_dir):
-    """Return a cached ExchangeCalendar keyed by (resolved_path, ino, mtime_ns, size)."""
-    path = Path(app_dir, "exchange_calendar.json")
+    """Return a cached ExchangeCalendar keyed by (abspath, dev, ino, mtime_ns, size)."""
+    path = os.path.join(os.path.abspath(str(app_dir)), "exchange_calendar.json")
     st = os.stat(path)
-    key = (str(path.resolve()), st.st_ino, st.st_mtime_ns, st.st_size)
+    key = (path, st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size)
     with _CALENDAR_CACHE_LOCK:
         cached = _CALENDAR_CACHE.get(key)
     if cached is not None:
