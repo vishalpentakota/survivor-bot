@@ -238,10 +238,20 @@ class Phase2OptimizationTests(unittest.TestCase):
     def test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure(self):
         import time as _time
 
+        # 0. Default pacing is 0.25s (4 req/s, leaving headroom under Dhan v2's 5 req/s Data API limit)
+        self.assertEqual(se.CANDLE_FETCH_MIN_INTERVAL_S, 0.25)
+        recorded_sleeps = []
+        default_limiter = se._CandleRateLimiter()
+        with (patch.object(se, "monotonic", return_value=100.0),
+              patch.object(se.time, "sleep", side_effect=recorded_sleeps.append)):
+            for _ in range(5):
+                default_limiter.acquire()
+        self.assertEqual([round(s, 4) for s in recorded_sleeps], [0.25, 0.5, 0.75, 1.0])
+
         # 1. Parallel equity scan paces concurrent fetches via _PARALLEL_FETCH_LIMITER
-        #    and logs worker exceptions at WARNING level (not debug/silent)
+        #    at the default 0.25s interval and logs worker exceptions at WARNING level
         timestamps = []
-        limiter = se._CandleRateLimiter(min_interval_s=0.05)
+        limiter = se._CandleRateLimiter()
 
         def _fake_fetch(sec_id, **kwargs):
             timestamps.append(_time.monotonic())
@@ -251,7 +261,7 @@ class Phase2OptimizationTests(unittest.TestCase):
 
         client = MagicMock()
         client.fetch_candles.side_effect = _fake_fetch
-        universe = {"SYM1": "1", "SYM2": "2", "SYM3": "3", "SYM4": "BAD", "SYM5": "5"}
+        universe = {"SYM1": "1", "SYM2": "2", "SYM3": "BAD", "SYM4": "4"}
 
         with (patch.object(se, "LIQUID_EQUITY_UNIVERSE", universe),
               patch.object(se, "_PARALLEL_FETCH_LIMITER", limiter),
@@ -259,11 +269,11 @@ class Phase2OptimizationTests(unittest.TestCase):
             res = se.scan_equity_candidates(client)
 
         self.assertIsNone(res)
-        self.assertEqual(len(timestamps), 5)
+        self.assertEqual(len(timestamps), 4)
         timestamps.sort()
-        # 5 paced calls at >=0.05s interval must span >= ~0.16s (4 intervals with small scheduling tolerance)
-        self.assertGreaterEqual(timestamps[-1] - timestamps[0], 0.16)
-        self.assertTrue(any("SYM4" in msg and "HTTP 429" in msg for msg in eq_logs.output), eq_logs.output)
+        # 4 paced calls at 0.25s default interval must span >= 0.70s (3 intervals with small scheduling margin)
+        self.assertGreaterEqual(timestamps[-1] - timestamps[0], 0.70)
+        self.assertTrue(any("SYM3" in msg and "HTTP 429" in msg for msg in eq_logs.output), eq_logs.output)
 
         # 2. SurvivorDhanClient.fetch_candles logs WARNING on broker/validation exception
         raw_client = object.__new__(se.SurvivorDhanClient)

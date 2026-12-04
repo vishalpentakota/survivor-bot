@@ -322,7 +322,7 @@ EXIT_ESCALATION_SECONDS = 30
 FLATTEN_POLL_N = 10          # status polls per flatten order before unresolved
 MONITOR_POLL_S = 5            # wait between live-monitor iterations
 HEARTBEAT_SAVE_INTERVAL_S = 60.0  # persist last_heartbeat at least every 60s while a trade is open
-CANDLE_FETCH_MIN_INTERVAL_S = 0.12  # ~8.3 req/s pacing across parallel scan threads
+CANDLE_FETCH_MIN_INTERVAL_S = 0.25  # 4 req/s cap (Dhan v2 Data APIs limit is 5 req/s; leaves headroom)
 
 
 class _CandleRateLimiter:
