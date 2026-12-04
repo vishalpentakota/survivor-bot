@@ -235,6 +235,86 @@ class Phase2OptimizationTests(unittest.TestCase):
         self.assertEqual(market_preflight.instant(int(ts.timestamp())), ts)
         self.assertEqual(market_preflight.instant(int(ts.timestamp())).utcoffset(), timedelta(hours=5, minutes=30))
 
+    def test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure(self):
+        import time as _time
+
+        # 1. Parallel equity scan paces concurrent fetches via _PARALLEL_FETCH_LIMITER
+        #    and logs worker exceptions at WARNING level (not debug/silent)
+        timestamps = []
+        limiter = se._CandleRateLimiter(min_interval_s=0.05)
+
+        def _fake_fetch(sec_id, **kwargs):
+            timestamps.append(_time.monotonic())
+            if sec_id == "BAD":
+                raise RuntimeError("HTTP 429 rate limited")
+            return se.pd.DataFrame()
+
+        client = MagicMock()
+        client.fetch_candles.side_effect = _fake_fetch
+        universe = {"SYM1": "1", "SYM2": "2", "SYM3": "3", "SYM4": "BAD", "SYM5": "5"}
+
+        with (patch.object(se, "LIQUID_EQUITY_UNIVERSE", universe),
+              patch.object(se, "_PARALLEL_FETCH_LIMITER", limiter),
+              self.assertLogs("survivor", level="WARNING") as eq_logs):
+            res = se.scan_equity_candidates(client)
+
+        self.assertIsNone(res)
+        self.assertEqual(len(timestamps), 5)
+        timestamps.sort()
+        # 5 paced calls at >=0.05s interval must span >= ~0.16s (4 intervals with small scheduling tolerance)
+        self.assertGreaterEqual(timestamps[-1] - timestamps[0], 0.16)
+        self.assertTrue(any("SYM4" in msg and "HTTP 429" in msg for msg in eq_logs.output), eq_logs.output)
+
+        # 2. SurvivorDhanClient.fetch_candles logs WARNING on broker/validation exception
+        raw_client = object.__new__(se.SurvivorDhanClient)
+        raw_client.dhan = MagicMock()
+        raw_client.dhan.intraday_minute_data.side_effect = TimeoutError("broker timeout")
+        with self.assertLogs("survivor", level="WARNING") as fc_logs:
+            df = raw_client.fetch_candles("13", exchange_segment="IDX_I", instrument_type="INDEX")
+        self.assertTrue(df.empty)
+        self.assertTrue(any("IDX_I:13" in msg and "broker timeout" in msg for msg in fc_logs.output), fc_logs.output)
+
+        # 3. _tick_with_state parallel index scan paces fetches and logs WARNING on index exception
+        now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz is not None else now.replace(tzinfo=None)
+
+        state = {
+            "status": "ALIVE", "mortality_armed": True, "active_trade": None,
+            "daily_date": "2026-11-23", "daily_start_equity": 25000.0,
+            "daily_pnl": 0.0, "daily_trades_count": 0, "daily_halted": False,
+            "current_equity": 25000.0, "peak_equity": 25000.0, "available_cash": 25000.0,
+        }
+        c3 = MagicMock()
+        c3.get_live_equity_and_positions.return_value = (25000.0, 25000.0, 0.0, [])
+        c3.fetch_candles.side_effect = RuntimeError("index feed down")
+        idx_limiter = MagicMock()
+        idx_universe = {
+            "NIFTY": {"security_id": 13, "lot_size": 65},
+            "BANKNIFTY": {"security_id": 25, "lot_size": 30},
+        }
+        with (patch.object(se, "SurvivorDhanClient", return_value=c3),
+              patch.object(se, "load_state", return_value=state),
+              patch.object(se, "save_state"),
+              patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[]),
+              patch.object(se, "_resume_entry", return_value="idle"),
+              patch.object(se, "_entry_market_open", return_value=True),
+              patch.object(se, "INDEX_UNIVERSE", idx_universe),
+              patch.object(se, "DISABLED_INDICES", set()),
+              patch.object(se, "_PARALLEL_FETCH_LIMITER", idx_limiter),
+              patch.object(se, "scan_equity_candidates", return_value=None),
+              patch.object(se, "datetime", _FixedDateTime),
+              self.assertLogs("survivor", level="WARNING") as idx_logs):
+            se._tick_with_state(policy=RolePolicy(trade=True), quiet_scan=True, owner_fd=None)
+
+        self.assertEqual(idx_limiter.acquire.call_count, 2)
+        self.assertTrue(any("Index scan failed for NIFTY" in msg for msg in idx_logs.output), idx_logs.output)
+        self.assertTrue(any("Index scan failed for BANKNIFTY" in msg for msg in idx_logs.output), idx_logs.output)
+
 
 if __name__ == "__main__":
     unittest.main()

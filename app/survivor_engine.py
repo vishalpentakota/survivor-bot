@@ -316,6 +316,34 @@ FLATTEN_POLL_S = 0.5         # wait between flatten-order status polls
 EXIT_ESCALATION_SECONDS = 30
 FLATTEN_POLL_N = 10          # status polls per flatten order before unresolved
 MONITOR_POLL_S = 5            # wait between live-monitor iterations
+CANDLE_FETCH_MIN_INTERVAL_S = 0.12  # ~8.3 req/s pacing across parallel scan threads
+
+
+class _CandleRateLimiter:
+    """Thread-safe minimum-interval pacer for concurrent broker candle fetches."""
+
+    def __init__(self, min_interval_s: Optional[float] = None):
+        self._lock = Lock()
+        self._min_interval_s = min_interval_s
+        self._next_allowed = 0.0
+
+    def acquire(self) -> None:
+        interval = CANDLE_FETCH_MIN_INTERVAL_S if self._min_interval_s is None else self._min_interval_s
+        if interval <= 0:
+            return
+        with self._lock:
+            now = time.monotonic()
+            wait = self._next_allowed - now
+            if wait > 0:
+                self._next_allowed += interval
+            else:
+                self._next_allowed = now + interval
+                wait = 0.0
+        if wait > 0:
+            time.sleep(wait)
+
+
+_PARALLEL_FETCH_LIMITER = _CandleRateLimiter()
 
 
 def _safe_get_positions(client) -> Optional[List[Dict]]:
@@ -904,7 +932,11 @@ class SurvivorDhanClient:
             now = datetime.now(IST)
             expected = _exchange_calendar().expected_bars(now) if require_current else None
             times, columns = checked_bars(response, now, expected)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "Candle fetch failed for %s:%s (%s): %s: %s",
+                exchange_segment, security_id, instrument_type, type(exc).__name__, exc,
+            )
             return pd_mod.DataFrame()
         df = pd_mod.DataFrame(columns, index=pd_mod.DatetimeIndex(times, name="timestamp"))
 
@@ -1511,6 +1543,7 @@ def scan_equity_candidates(client: SurvivorDhanClient) -> Optional[Dict]:
     def _scan_one(sym_sec):
         sym, sec_id = sym_sec
         try:
+            _PARALLEL_FETCH_LIMITER.acquire()
             df = client.fetch_candles(sec_id, exchange_segment="NSE_EQ", instrument_type="EQUITY", days_back=4, resample_tf="3min", require_current=True)
             if df.empty or len(df) < 25:
                 return None
@@ -1573,7 +1606,7 @@ def scan_equity_candidates(client: SurvivorDhanClient) -> Optional[Dict]:
                     "reason": f"{sym} 3m SHORT (ST=RED, LTP {close:.2f} < VWAP {vwap:.2f}, RVol {rel_vol:.1f}x, RSI {rsi:.1f})",
                 }
         except Exception as e:
-            logger.debug(f"Scan skip {sym}: {e}")
+            logger.warning("Equity scan failed for %s (%s): %s: %s", sym, sec_id, type(e).__name__, e)
         return None
 
     workers = min(4, len(items))
@@ -2792,13 +2825,14 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
     def _scan_index(item):
         name, cfg = item
         try:
+            _PARALLEL_FETCH_LIMITER.acquire()
             df = client.fetch_candles(
                 cfg["security_id"], exchange_segment="IDX_I", instrument_type="INDEX",
                 days_back=5, resample_tf="3min", require_current=True,
             )
             return name, cfg, evaluate_index_signal(df)
         except Exception as e:
-            logger.debug(f"Index scan skip {name}: {e}")
+            logger.warning("Index scan failed for %s (%s): %s: %s", name, cfg.get("security_id"), type(e).__name__, e)
             return name, cfg, None
 
     if len(active_indices) <= 1:
