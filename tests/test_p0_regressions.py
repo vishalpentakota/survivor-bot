@@ -82,6 +82,59 @@ class P0RegressionTests(unittest.TestCase):
                 self.assertEqual(fake_requests.post.call_count, 2)
                 self.assertEqual(sleeps, [15])
 
+    def test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions(self):
+        secret_pin = "987654"
+        secret_totp = "112233"
+        secret_seed = "JBSWY3DPEHPK3PXP"
+        leaking_exc = ConnectionError(
+            f"Max retries exceeded with url: /app/generateAccessToken"
+            f"?dhanClientId=cid&pin={secret_pin}&totp={secret_totp}"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "token.json"
+            fake_requests = SimpleNamespace(post=MagicMock(side_effect=leaking_exc))
+            fake_pyotp = SimpleNamespace(TOTP=lambda seed: SimpleNamespace(now=lambda: secret_totp))
+
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+                  patch.dict(sys.modules, {"requests": fake_requests, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
+                  patch.object(dhan_broker.time, "sleep"),
+                  self.assertLogs("dhan_broker", level="WARNING") as logs):
+                tm = dhan_broker.DhanTokenManager(
+                    client_id="cid", pin=secret_pin, totp=secret_seed,
+                    policy=RolePolicy(renew_token=True),
+                )
+                with self.assertRaises(Exception) as err_ctx:
+                    tm.get_token()
+
+            combined = "\n".join(logs.output) + "\n" + str(err_ctx.exception)
+            for forbidden in (secret_pin, secret_totp, secret_seed, "pin=", "totp=", "generateAccessToken?"):
+                self.assertNotIn(forbidden, combined, f"Leaked credential fragment {forbidden!r}: {combined}")
+            self.assertIn("ConnectionError", str(err_ctx.exception))
+
+            # Error JSON echoing credentials must also be redacted
+            echo_resp = SimpleNamespace(
+                status_code=401,
+                text="",
+                json=lambda: {"message": f"Denied for https://auth.dhan.co/app/generateAccessToken?pin={secret_pin}&totp={secret_totp}"},
+            )
+            fake_requests2 = SimpleNamespace(post=MagicMock(return_value=echo_resp))
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+                  patch.dict(sys.modules, {"requests": fake_requests2, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
+                  patch.object(dhan_broker.time, "sleep"),
+                  self.assertLogs("dhan_broker", level="WARNING") as logs2):
+                tm2 = dhan_broker.DhanTokenManager(
+                    client_id="cid", pin=secret_pin, totp=secret_seed,
+                    policy=RolePolicy(renew_token=True),
+                )
+                with self.assertRaises(Exception) as err_ctx2:
+                    tm2.get_token()
+            combined2 = "\n".join(logs2.output) + "\n" + str(err_ctx2.exception)
+            for forbidden in (secret_pin, secret_totp, "pin=", "totp="):
+                self.assertNotIn(forbidden, combined2, f"Leaked credential in JSON error {forbidden!r}: {combined2}")
+
     def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"

@@ -5,6 +5,7 @@ order placement, position management, and market data.
 """
 
 import os
+import re
 import json
 import time
 import logging
@@ -34,6 +35,21 @@ def _now_matching(reference: datetime) -> datetime:
     if reference is not None and reference.tzinfo is not None:
         return datetime.now(reference.tzinfo)
     return datetime.now()
+
+
+def _sanitize_auth_text(text: str, *secrets: str) -> str:
+    """Strip query strings, credential params, and literal secrets before logging/raising."""
+    cleaned = str(text or "").replace("\r", " ").replace("\n", " ")
+    cleaned = re.sub(r"\?[^\s\"'<>]*", "?<redacted>", cleaned)
+    cleaned = re.sub(
+        r"(?i)\b(pin|totp|access_?token|app_?secret)\s*([=:])\s*[^\s&,\"'}\]<>]+",
+        r"\1\2<redacted>",
+        cleaned,
+    )
+    for secret in secrets:
+        if secret:
+            cleaned = cleaned.replace(str(secret), "<redacted>")
+    return cleaned[:160]
 
 
 class CachedTokenUnavailable(RuntimeError):
@@ -183,26 +199,26 @@ class DhanTokenManager:
                     try:
                         response = requests.post(url, params=params, timeout=15)
                     except Exception as exc:
-                        last_err_msg = f"{type(exc).__name__}: {exc}"
+                        # Never log str(exc): requests/urllib3 embeds the full URL including pin & totp query params.
+                        last_err_msg = f"{type(exc).__name__} during auth request"
                         if attempt < 2:
-                            logger.warning(f"Token renewal attempt {attempt + 1}/3 request error ({last_err_msg}); waiting 15s...")
+                            logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
                         continue
 
                     try:
                         token_data = response.json()
                     except ValueError:
-                        snippet = (getattr(response, "text", "") or "")[:120].replace("\n", " ")
-                        last_err_msg = f"HTTP {response.status_code} non-JSON response ({snippet})"
+                        last_err_msg = f"HTTP {response.status_code} non-JSON response"
                         if attempt < 2:
-                            logger.warning(f"Token renewal attempt {attempt + 1}/3 {last_err_msg}; waiting 15s...")
+                            logger.warning("Token renewal attempt %d/3 %s; waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
                         continue
 
                     if not isinstance(token_data, dict):
                         last_err_msg = f"HTTP {response.status_code} unexpected payload type"
                         if attempt < 2:
-                            logger.warning(f"Token renewal attempt {attempt + 1}/3 {last_err_msg}; waiting 15s...")
+                            logger.warning("Token renewal attempt %d/3 %s; waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
                         continue
 
@@ -216,14 +232,16 @@ class DhanTokenManager:
                             logger.info(f"Account: {token_data.get('dhanClientName', 'N/A')} ({token_data.get('dhanClientId', 'N/A')})")
                             return self.access_token
                         else:
-                            last_err_msg = token_data.get("message") or str(token_data)
+                            raw_msg = token_data.get("message") or f"HTTP {response.status_code} missing access token"
+                            last_err_msg = _sanitize_auth_text(raw_msg, self.pin, self.totp, totp_code, self.app_secret)
                             if attempt < 2:
-                                logger.warning(f"Token renewal attempt {attempt + 1}/3 returned no token ({last_err_msg}); waiting 15s...")
+                                logger.warning("Token renewal attempt %d/3 returned no token (%s); waiting 15s...", attempt + 1, last_err_msg)
                                 time.sleep(15)
                     else:
-                        last_err_msg = token_data.get("message", f"HTTP {response.status_code}")
+                        raw_msg = token_data.get("message") or f"HTTP {response.status_code}"
+                        last_err_msg = _sanitize_auth_text(raw_msg, self.pin, self.totp, totp_code, self.app_secret)
                         if attempt < 2:
-                            logger.warning(f"Token renewal attempt {attempt + 1}/3 HTTP {response.status_code} ({last_err_msg}); waiting 15s...")
+                            logger.warning("Token renewal attempt %d/3 HTTP %s (%s); waiting 15s...", attempt + 1, response.status_code, last_err_msg)
                             time.sleep(15)
 
                 raise Exception(f"Token renewal failed after 3 attempts: {last_err_msg}")
