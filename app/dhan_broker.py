@@ -200,7 +200,7 @@ class DhanTokenManager:
                         response = requests.post(url, params=params, timeout=15)
                     except Exception as exc:
                         # Never log str(exc): requests/urllib3 embeds the full URL including pin & totp query params.
-                        last_err_msg = f"{type(exc).__name__} during auth request"
+                        last_err_msg = type(exc).__name__
                         if attempt < 2:
                             logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
@@ -209,7 +209,11 @@ class DhanTokenManager:
                     try:
                         token_data = response.json()
                     except ValueError:
-                        last_err_msg = f"HTTP {response.status_code} non-JSON response"
+                        snippet = _sanitize_auth_text(
+                            (getattr(response, "text", "") or "")[:120],
+                            self.pin, self.totp, totp_code, self.app_secret,
+                        )
+                        last_err_msg = f"HTTP {response.status_code} non-JSON response" + (f" ({snippet})" if snippet else "")
                         if attempt < 2:
                             logger.warning("Token renewal attempt %d/3 %s; waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
@@ -244,7 +248,7 @@ class DhanTokenManager:
                             logger.warning("Token renewal attempt %d/3 HTTP %s (%s); waiting 15s...", attempt + 1, response.status_code, last_err_msg)
                             time.sleep(15)
 
-                raise Exception(f"Token renewal failed after 3 attempts: {last_err_msg}")
+                raise Exception(f"Token renewal failed after 3 attempts: {last_err_msg}") from None
 
             elif self.app_id and self.app_secret:
                 from dhanhq import DhanLogin
