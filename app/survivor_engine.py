@@ -28,7 +28,6 @@ import errno
 import socket
 import argparse
 import logging
-import logging.handlers
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from decimal import Decimal
@@ -104,6 +103,7 @@ logger = logging.getLogger("survivor")
 
 def _configure_logging() -> None:
     """Configure rotating file logging at CLI startup rather than module import time."""
+    import logging.handlers
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
@@ -2238,6 +2238,20 @@ def _finalize_closed_trade(client: Optional[SurvivorDhanClient], state: Dict, ac
     return True
 
 
+def _reset_daily_state(state: Dict, today_str: str, start_equity: float, *, trades_count: int = 0) -> None:
+    """Reset per-day trading counters and cooldown state on a new trading date."""
+    state.update(
+        daily_date=today_str,
+        daily_start_equity=start_equity,
+        daily_trades_count=trades_count,
+        daily_consecutive_losses=0,
+        daily_halted=False,
+        daily_halt_reason="",
+        last_sl_direction=None,
+        last_sl_time=None,
+    )
+
+
 def _apply_exit_risk(state, active, journal):
     net_pnl = float(active["net_pnl"])
     now_ist = datetime.now(IST)
@@ -2250,9 +2264,7 @@ def _apply_exit_risk(state, active, journal):
     if closed_day != today_str:
         return
     if state.get("daily_date", today_str) != today_str:
-        state.update(daily_date=today_str, daily_start_equity=state.get("current_equity", SEED_CAPITAL),
-                     daily_trades_count=1, daily_consecutive_losses=0, daily_halted=False,
-                     daily_halt_reason="", last_sl_direction=None, last_sl_time=None)
+        _reset_daily_state(state, today_str, state.get("current_equity", SEED_CAPITAL), trades_count=1)
 
     # Calculate today's cumulative net P&L across all trades today
     today_net_pnl = round(sum(float(t.get("net_pnl", 0.0)) for t in journal if str(t.get("entry_time", "")).startswith(today_str)), 2)
@@ -2706,14 +2718,7 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
 
     # Reset daily counters on new trading day
     if state.get("daily_date") != today_str:
-        state["daily_date"] = today_str
-        state["daily_start_equity"] = net_liq
-        state["daily_trades_count"] = 0
-        state["daily_consecutive_losses"] = 0
-        state["daily_halted"] = False
-        state["daily_halt_reason"] = ""
-        state["last_sl_direction"] = None
-        state["last_sl_time"] = None
+        _reset_daily_state(state, today_str, net_liq)
 
     # Auto-arm once funded
     if live and not state["mortality_armed"] and net_liq >= ARMING_THRESHOLD:
@@ -3323,9 +3328,7 @@ def _premarket_with_state(policy):
     if allow_repair:
         today = now.date().isoformat()
         if state.get("daily_date") != today:
-            state.update(daily_date=today, daily_start_equity=net_liq, daily_trades_count=0,
-                         daily_consecutive_losses=0, daily_halted=False, daily_halt_reason="",
-                         last_sl_direction=None, last_sl_time=None)
+            _reset_daily_state(state, today, net_liq)
         state.update(current_equity=net_liq, available_cash=avail)
         save_state(state)
     print(f"PRE-MARKET SYSTEM CHECK PASSED — {now.isoformat()}")

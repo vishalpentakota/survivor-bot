@@ -11,7 +11,7 @@ import logging
 import tempfile
 from datetime import datetime, timedelta
 from cloud_guard import READ_ONLY, RolePolicy
-from verified_exit import _flock_exclusive
+from verified_exit import _flock_exclusive, _fsync_dir
 
 logger = logging.getLogger("dhan_broker")
 
@@ -85,7 +85,7 @@ class DhanTokenManager:
                 self.access_token = None
 
     def _save_state(self, *, replacement=None):
-        """Persist token to disk."""
+        """Durably persist token state to disk with fsync + atomic replace."""
         self._require_renewal()
         access_token, expiry = replacement if replacement is not None else (self.access_token, self.token_expiry)
         state = {
@@ -93,12 +93,17 @@ class DhanTokenManager:
             "expiry": expiry.isoformat() if expiry else None,
         }
         directory = os.path.dirname(os.path.abspath(TOKEN_STATE_FILE))
-        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as f:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as f:
             temporary_path = f.name
             try:
                 json.dump(state, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+                if os.name != "nt":
+                    os.chmod(temporary_path, 0o600)
                 f.close()
                 os.replace(temporary_path, TOKEN_STATE_FILE)
+                _fsync_dir(directory)
             finally:
                 if os.path.exists(temporary_path):
                     os.unlink(temporary_path)
