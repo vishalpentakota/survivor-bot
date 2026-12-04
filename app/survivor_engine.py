@@ -1481,8 +1481,9 @@ def verify_option_chart_momentum(client: SurvivorDhanClient, security_id: str) -
     3) Anti-Spike Overextension Cap (Day 3 Audit): `LTP <= EMA9 * 1.15` (rejects buying an option stretched >15%
        above its 3m EMA9 at the climax of a 5-candle spike right before a 1-min pullback wick).
     """
-    # Today-only fetch (days_back=0): option_session_frame discards prior days anyway (~75% less data/parsing).
-    df_opt = client.fetch_candles(security_id, exchange_segment="NSE_FNO", instrument_type="OPTIDX", days_back=0, resample_tf="3min", require_current=True)
+    # 1-day lookback (days_back=1) avoids from_date==to_date edge cases on Dhan while still cutting
+    # the prior 4-day payload; option_session_frame filters down to today's session bars.
+    df_opt = client.fetch_candles(security_id, exchange_segment="NSE_FNO", instrument_type="OPTIDX", days_back=1, resample_tf="3min", require_current=True)
     df_opt = option_session_frame(df_opt)
     if df_opt.empty:
         return False, f"OptChart Insufficient Session Bars (< {MIN_OPT_SESSION_BARS} today) — refusing blind entry"

@@ -174,12 +174,12 @@ class Phase2OptimizationTests(unittest.TestCase):
             coord.detail("o1")
             self.assertEqual(broker.get_order_by_id.call_count, 2)
 
-    def test_p1_2_option_chart_uses_days_back_0_and_live_disables_fallback_and_budget_gates_equity_scan(self):
-        # 1. verify_option_chart_momentum requests today-only (days_back=0)
+    def test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan(self):
+        # 1. verify_option_chart_momentum requests 1-day lookback (days_back=1)
         client = MagicMock()
         client.fetch_candles.return_value = se.pd.DataFrame()
         se.verify_option_chart_momentum(client, "50001")
-        self.assertEqual(client.fetch_candles.call_args.kwargs["days_back"], 0)
+        self.assertEqual(client.fetch_candles.call_args.kwargs["days_back"], 1)
 
         # 2. get_nearest_nifty_option(..., allow_fallback=False) skips security master CSV fallback
         c2 = object.__new__(se.SurvivorDhanClient)
