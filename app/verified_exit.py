@@ -2,7 +2,10 @@
 from collections import defaultdict
 from contextlib import contextmanager
 from copy import deepcopy
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import json
 import math
 import os
@@ -122,11 +125,56 @@ def _execution_evidence(oid, row):
             "instrument": list(instrument(row)), "created": row.get("createTime")}
 
 
+def _flock_exclusive(target, *, nonblocking: bool = False) -> None:
+    if fcntl is not None:
+        flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0)
+        fcntl.flock(target, flags)
+        return
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
+
+    class _OVERLAPPED(ctypes.Structure):
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("Offset", wintypes.DWORD),
+            ("OffsetHigh", wintypes.DWORD),
+            ("hEvent", wintypes.HANDLE),
+        ]
+
+    fd = target if isinstance(target, int) else target.fileno()
+    handle = msvcrt.get_osfhandle(fd)
+    flags = 0x00000002 | (0x00000001 if nonblocking else 0)
+    overlapped = _OVERLAPPED(Offset=0x7FFF0000, OffsetHigh=0)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.LockFileEx.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD,
+        wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_OVERLAPPED),
+    ]
+    kernel32.LockFileEx.restype = wintypes.BOOL
+    if not kernel32.LockFileEx(handle, flags, 0, 1, 0, ctypes.byref(overlapped)):
+        err = ctypes.get_last_error()
+        if err == 33:  # ERROR_LOCK_VIOLATION
+            raise BlockingIOError(err, "Resource temporarily unavailable")
+        raise OSError(err, f"LockFileEx failed with WinError {err}")
+
+
+def _fsync_dir(directory_path) -> None:
+    if not hasattr(os, "O_DIRECTORY"):
+        return
+    directory = os.open(directory_path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 @contextmanager
 def locked(path):
     # Keep a stable inode for flock. Kernel releases the lock on process exit.
     with open(str(path) + ".lock", "a", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        _flock_exclusive(lock)
         try:
             with open(path, encoding="utf-8") as storage:
                 state = json.load(storage)
@@ -141,22 +189,23 @@ def locked(path):
 
 def persist(path, state):
     path = Path(path)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+    encoded = json.dumps(state, allow_nan=False).encode("utf-8")
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent,
                                      prefix=".exit-", delete=False) as storage:
         temporary = storage.name
         try:
-            json.dump(state, storage, allow_nan=False)
+            storage.write(encoded)
             storage.flush()
             os.fsync(storage.fileno())
+            storage.close()
             os.replace(temporary, path)
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            _fsync_dir(path.parent)
         finally:
+            if not storage.closed:
+                storage.close()
             if os.path.exists(temporary):
                 os.unlink(temporary)
+    return encoded
 
 
 class FlattenResult(list):
@@ -181,6 +230,7 @@ class ExitCoordinator:
         self.deadline = deadline
         self.entry_allowed = entry_allowed
         self.budget = budget
+        self._detail_cache = {}
 
     def check_deadline(self):
         if self.budget is not None and self.budget() <= 0:
@@ -203,7 +253,7 @@ class ExitCoordinator:
                 del state["alerts"][alert_id]
                 self.save(state)
 
-    def start(self, state, *, flatten, replay_fenced=False):
+    def start(self, state, *, flatten, replay_fenced=False, save=True):
         state["cycle"] = {
             "id": uuid4().hex, "deadline": time.time() + self.deadline,
             "pending": None, "flatten": flatten, "escalated": False, "confirmed": {}, "exposure": {},
@@ -214,21 +264,23 @@ class ExitCoordinator:
         else:
             state["replay_epoch"] = state["cycle"]["id"]
             state.pop("replay_executions", None)
-        self.save(state)
+        if save:
+            self.save(state)
         return state["cycle"]
 
     def escalate(self, state, message, verified):
         cycle = state["cycle"]
         if cycle and not cycle["escalated"] and time.time() >= cycle["deadline"]:
             cycle["escalated"] = True
-            keys = set(verified) | {tuple(p["key"]) for p in cycle["pending_by_key"].values()}
+            pending_by_key = cycle.get("pending_by_key", {})
+            keys = set(verified) | {tuple(p["key"]) for p in pending_by_key.values()}
             unknown = cycle.get("account_unknown", {})
             details = []
             if unknown:
                 details.append(f"instrument UNKNOWN, intent/order {unknown['oid']}, "
                                "confirmed fills UNKNOWN, remaining verified qty UNKNOWN")
             for key in sorted(keys):
-                pending = cycle["pending_by_key"].get(self.key_id(key), {})
+                pending = pending_by_key.get(self.key_id(key), {})
                 identity = pending.get("oid") or pending.get("tag") or "UNKNOWN"
                 confirmed = {oid: qty for oid, (instrument_key, qty, _) in cycle["confirmed"].items()
                              if tuple(instrument_key) == key}
@@ -250,6 +302,7 @@ class ExitCoordinator:
         return json.dumps(key, separators=(",", ":"))
 
     def snapshot(self):
+        self._detail_cache.clear()
         self.check_deadline()
         before = orders(self.broker)
         self.check_deadline()
@@ -282,7 +335,7 @@ class ExitCoordinator:
                                   or cycle and cycle.get("replay_epoch") != state["replay_epoch"]):
                 return FlattenResult("Flatten INCOMPLETE: replay evidence requires verification")
             self.deliver(state)
-            cycle = cycle or self.start(state, flatten=True, replay_fenced=replay_fenced)
+            cycle = cycle or self.start(state, flatten=True, replay_fenced=replay_fenced, save=False)
             if not cycle["flatten"] and cycle.get("protected"):
                 cycle["deadline"] = time.time() + self.deadline
             cycle["flatten"] = True
@@ -302,25 +355,47 @@ class ExitCoordinator:
             deferred = set()
             unknown_exposure = False
             try:
-                for _ in range(self.polls + max_retries):
+                idle_polls = 0
+                steps = 0
+                poll_limit = self.polls + max_retries
+                while idle_polls < poll_limit:
+                    steps += 1
                     verified = {}
                     book, exposure = self.snapshot()
                     grouped = defaultdict(dict)
                     for oid, row in book.items():
                         grouped[instrument(row)][oid] = row
-                    fenced = self.fenced_instruments(state, book) if replay_fenced else set()
+                    keys = dict.fromkeys([*exposure, *grouped, *(tuple(p["key"]) for p in pending.values()),
+                                          *(tuple(key) for key, _ in cycle["exposure"].values())])
+                    max_steps = max(poll_limit, 4 * max(1, len(keys)) + poll_limit)
+                    if steps > max_steps:
+                        break
+                    try:
+                        fenced = self.fenced_instruments(state, book) if replay_fenced else set()
+                    except ValueError:
+                        unknown_exposure = True
+                        idle_polls += 1
+                        if idle_polls < poll_limit:
+                            delay = self.interval if self.budget is None else min(self.interval, max(0, self.budget()))
+                            time.sleep(delay)
+                        continue
                     unknown = cycle.get("account_unknown")
                     if unknown:
                         oid = unknown["oid"]
                         row = book.get(oid)
-                        if not row or row["orderStatus"] not in TERMINAL or not same_execution(
-                                row, order_detail(self.broker, oid)):
+                        try:
+                            resolved_unknown = bool(
+                                row and row["orderStatus"] in TERMINAL
+                                and same_execution(row, self.detail(oid))
+                            )
+                        except ValueError:
+                            resolved_unknown = False
+                            unknown_exposure = True
+                        if not resolved_unknown:
                             break
                         del cycle["account_unknown"]
                         self.save(state)
 
-                    keys = dict.fromkeys([*exposure, *grouped, *(tuple(p["key"]) for p in pending.values()),
-                                          *(tuple(key) for key, _ in cycle["exposure"].values())])
                     reserved = set()
                     for intent in pending.values():
                         for oid, row in book.items():
@@ -364,6 +439,7 @@ class ExitCoordinator:
                             return FlattenResult("Flatten INCOMPLETE: disputed trade remains fenced")
                         return FlattenResult("Broker confirmed flat with no outstanding orders", flat=True,
                                              exit_ids=exit_ids)
+                    idle_polls += 1
                     delay = self.interval if self.budget is None else min(self.interval, max(0, self.budget()))
                     time.sleep(delay)
             except Exception as exc:
@@ -378,10 +454,15 @@ class ExitCoordinator:
 
     def detail(self, oid):
         self.check_deadline()
+        cached = self._detail_cache.get(oid)
+        if cached is not None:
+            return cached
         try:
-            return order_detail(self.broker, oid)
+            row = order_detail(self.broker, oid)
         except Exception as exc:
             raise ValueError("Order detail unavailable") from exc
+        self._detail_cache[oid] = row
+        return row
 
     def advance(self, state, cycle, key, rows, book, exposure, attempts, limit, deferred, verified):
         key_id = self.key_id(key)
@@ -601,6 +682,7 @@ class ExitCoordinator:
         else:
             cycle["pending_by_key"][key_id] = pending
         self.save(state)
+        self._detail_cache.clear()
         params = dict(security_id=security, exchange_segment=exchange, product_type=product,
                       transaction_type=side, quantity=qty, tag=tag)
         if entry is not None:
@@ -658,6 +740,7 @@ class ExitCoordinator:
         }
         cycle["pending_by_key"][key_id] = pending
         self.save(state)
+        self._detail_cache.clear()
         self.check_deadline_after_intent(state, cycle, previous)
         try:
             reply = self.broker.cancel_order(oid)
@@ -666,7 +749,7 @@ class ExitCoordinator:
         if not isinstance(reply, dict):
             return
         data = reply.get("data")
-        explicit_reject = isinstance(data, dict) and data.get("orderStatus") == "REJECTED" and data.get("orderId") == oid
+        explicit_reject = isinstance(data, dict) and data.get("orderStatus") == "REJECTED" and str(data.get("orderId")) == oid
         remarks = reply.get("remarks")
         if explicit_reject or (not isinstance(data, dict) and reply.get("status") == "failure" and isinstance(remarks, str)
                                and re.fullmatch(r"(?:.* )?explicit reject(?:ion)?[.!]?", remarks, re.IGNORECASE)):
@@ -856,8 +939,12 @@ class ExitCoordinator:
                     oid: row for oid, row in book.items() if instrument(row) == key
                 })[0] or self.snapshot() != (book, exposure)):
                 return None
+            try:
+                self.check_entry_allowed()
+            except MutationBlocked:
+                return None
             previous = state.copy()
-            cycle = self.start(state, flatten=False)
+            cycle = self.start(state, flatten=False, save=False)
             if workflow is not None:
                 cycle["entry_workflow"] = workflow
             try:

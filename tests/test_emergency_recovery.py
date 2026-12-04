@@ -136,33 +136,67 @@ class EmergencyRecovery(unittest.TestCase):
         self.assertTrue(self.read_state()["daily_halted"])
 
     def test_old_live_lock_survives_and_dead_owner_is_reclaimed(self):
-        context = multiprocessing.get_context("fork")
-        ready, release = context.Event(), context.Event()
+        path = self.engine._STATE_LOCK_FILE
+        if "fork" in multiprocessing.get_all_start_methods():
+            context = multiprocessing.get_context("fork")
+            ready, release = context.Event(), context.Event()
 
-        def own():
-            fd = self.engine._acquire_state_lock()
-            if fd is None:
-                return
-            ready.set()
-            release.wait(5)
-            os._exit(0)
+            def own():
+                fd = self.engine._acquire_state_lock()
+                if fd is None:
+                    return
+                ready.set()
+                release.wait(5)
+                os._exit(0)
 
-        owner = context.Process(target=own)
-        owner.start()
-        try:
-            self.assertTrue(ready.wait(5))
-            path = self.engine._STATE_LOCK_FILE
-            os.utime(path, (1, 1))
-            inode = path.stat().st_ino
-            self.assertIsNone(self.engine._acquire_state_lock(timeout=0.01))
-            self.assertEqual(path.stat().st_ino, inode)
-        finally:
-            release.set()
-            owner.join(5)
-            if owner.is_alive():
-                owner.kill()
-                owner.join()
-        self.assertEqual(owner.exitcode, 0)
+            owner = context.Process(target=own)
+            owner.start()
+            try:
+                self.assertTrue(ready.wait(5))
+                os.utime(path, (1, 1))
+                inode = path.stat().st_ino
+                self.assertIsNone(self.engine._acquire_state_lock(timeout=0.01))
+                self.assertEqual(path.stat().st_ino, inode)
+            finally:
+                release.set()
+                owner.join(5)
+                if owner.is_alive():
+                    owner.kill()
+                    owner.join()
+            self.assertEqual(owner.exitcode, 0)
+        else:
+            import subprocess
+            import sys
+            app_dir = str(Path(self.engine.__file__).resolve().parent)
+            helper = (
+                f"import os, sys; sys.path.insert(0, {app_dir!r}); "
+                "import survivor_engine as se; "
+                f"se.BASE_DIR = {str(self.stage)!r}; "
+                f"se._STATE_LOCK_FILE = {str(path)!r}; "
+                "fd = se._acquire_state_lock(); "
+                "assert fd is not None; "
+                "print('READY', flush=True); "
+                "sys.stdin.read(); "
+                "os._exit(0)"
+            )
+            child = subprocess.Popen(
+                [sys.executable, "-c", helper],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+            )
+            try:
+                self.assertEqual(child.stdout.readline().strip(), "READY")
+                os.utime(path, (1, 1))
+                inode = path.stat().st_ino
+                self.assertIsNone(self.engine._acquire_state_lock(timeout=0.01))
+                self.assertEqual(path.stat().st_ino, inode)
+            finally:
+                if child.stdin:
+                    child.stdin.close()
+                child.wait(timeout=5)
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+            self.assertEqual(child.returncode, 0)
         fd = self.engine._acquire_state_lock()
         self.assertIsNotNone(fd)
         self.engine._release_state_lock(fd)
@@ -216,36 +250,70 @@ class EmergencyRecovery(unittest.TestCase):
         self.sdk.place_order.assert_called_once()
 
     def test_process_owner_excludes_cli_tick_and_flatten(self):
-        context = multiprocessing.get_context("fork")
-        ready, release = context.Event(), context.Event()
+        if "fork" in multiprocessing.get_all_start_methods():
+            context = multiprocessing.get_context("fork")
+            ready, release = context.Event(), context.Event()
 
-        def own():
-            def pause_at_broker_read():
-                ready.set()
-                release.wait(5)
-                raise SystemExit(0)
+            def own():
+                def pause_at_broker_read():
+                    ready.set()
+                    release.wait(5)
+                    raise SystemExit(0)
 
-            self.sdk.get_positions.side_effect = pause_at_broker_read
-            if self.dispatch("tick"):
-                raise SystemExit(1)
+                self.sdk.get_positions.side_effect = pause_at_broker_read
+                if self.dispatch("tick"):
+                    raise SystemExit(1)
 
-        owner = context.Process(target=own)
-        owner.start()
-        try:
-            self.assertTrue(ready.wait(5))
-            before = self.state.read_bytes()
-            self.assertEqual(self.dispatch("tick"), 1)
-            self.assertEqual(self.dispatch("flatten"), 1)
-            self.assertEqual(self.state.read_bytes(), before)
-            self.sdk.place_order.assert_not_called()
-            self.sdk.cancel_order.assert_not_called()
-        finally:
-            release.set()
-            owner.join(5)
-            if owner.is_alive():
-                owner.kill()
-                owner.join()
-        self.assertEqual(owner.exitcode, 0)
+            owner = context.Process(target=own)
+            owner.start()
+            try:
+                self.assertTrue(ready.wait(5))
+                before = self.state.read_bytes()
+                self.assertEqual(self.dispatch("tick"), 1)
+                self.assertEqual(self.dispatch("flatten"), 1)
+                self.assertEqual(self.state.read_bytes(), before)
+                self.sdk.place_order.assert_not_called()
+                self.sdk.cancel_order.assert_not_called()
+            finally:
+                release.set()
+                owner.join(5)
+                if owner.is_alive():
+                    owner.kill()
+                    owner.join()
+            self.assertEqual(owner.exitcode, 0)
+        else:
+            import threading
+            ready, release = threading.Event(), threading.Event()
+            owner_exit = []
+            original_side_effect = self.sdk.get_positions.side_effect
+
+            def own():
+                def pause_at_broker_read():
+                    ready.set()
+                    release.wait(5)
+                    raise SystemExit(0)
+
+                self.sdk.get_positions.side_effect = pause_at_broker_read
+                try:
+                    owner_exit.append(self.dispatch("tick"))
+                except SystemExit as exc:
+                    owner_exit.append(exc.code)
+
+            owner = threading.Thread(target=own)
+            owner.start()
+            try:
+                self.assertTrue(ready.wait(5))
+                before = self.state.read_bytes()
+                self.assertEqual(self.dispatch("tick"), 1)
+                self.assertEqual(self.dispatch("flatten"), 1)
+                self.assertEqual(self.state.read_bytes(), before)
+                self.sdk.place_order.assert_not_called()
+                self.sdk.cancel_order.assert_not_called()
+            finally:
+                release.set()
+                owner.join(5)
+                self.sdk.get_positions.side_effect = original_side_effect
+            self.assertEqual(owner_exit, [0])
         self.assertEqual(self.dispatch("flatten"), 0)
         self.sdk.place_order.assert_called_once()
 

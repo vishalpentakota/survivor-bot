@@ -1,0 +1,56 @@
+name: Linux Test Suite
+
+on:
+  push:
+    branches: [optimized_main, main]
+  pull_request:
+    branches: [optimized_main, main]
+  workflow_dispatch:
+
+jobs:
+  pytest-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install runtime and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install \
+            numpy==2.4.3 \
+            pandas==3.0.5 \
+            python-dateutil==4.0.0 \
+            tzdata==2026.6 \
+            urllib3==2.7.0 \
+            requests==2.33.0 \
+            pyotp==2.10.0 \
+            dhanhq==2.2.0 \
+            pytest==9.2.0
+
+      - name: Run full test suite (Linux / POSIX fork enabled)
+        run: |
+          pytest -v -rsx --junitxml=pytest-report.xml
+
+      - name: Enforce zero skipped tests on Linux (Safety Rule 7)
+        run: |
+          python -c "
+          import xml.etree.ElementTree as ET, sys
+          root = ET.parse('pytest-report.xml').getroot()
+          skipped = sum(int(s.attrib.get('skipped', 0)) for s in root.iter('testsuite'))
+          # Exclude expected failures (xfail) which JUnit reports as skipped with type=pytest.xfail
+          real_skips = [
+              tc.attrib.get('name')
+              for tc in root.iter('testcase')
+              for sk in tc.findall('skipped')
+              if sk.attrib.get('type') != 'pytest.xfail'
+          ]
+          print(f'Real skipped tests on Linux: {len(real_skips)} {real_skips}')
+          if real_skips:
+              sys.exit(f'Expected 0 skipped tests on Linux, found {len(real_skips)}: {real_skips}')
+          "

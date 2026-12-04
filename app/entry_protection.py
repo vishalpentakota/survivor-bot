@@ -118,7 +118,7 @@ def advance(coordinator, state, cycle, work, publish, chase, polls, interval, al
                 except Exception:
                     reply = None
                 data = reply.get("data") if isinstance(reply, dict) else None
-                if (isinstance(data, dict) and data.get("orderId") == oid and data.get("orderStatus") == "REJECTED"
+                if (isinstance(data, dict) and str(data.get("orderId")) == oid and data.get("orderStatus") == "REJECTED"
                         or isinstance(reply, dict) and reply.get("status") == "failure"):
                     entry["cancel_rejected"] = True
                     coordinator.save(state)

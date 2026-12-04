@@ -21,8 +21,7 @@ APP = Path(__file__).resolve().parents[1] / "app"
 sys.path.insert(0, str(APP))
 
 import pandas as pd
-with patch("logging.FileHandler", return_value=logging.NullHandler()):
-    import survivor_engine as se
+import survivor_engine as se
 from cloud_guard import LIVE_SWITCH, READ_ONLY, ReadOnlyBroker, RolePolicy
 
 if Path(se.__file__).resolve() != APP / "survivor_engine.py":
@@ -51,6 +50,7 @@ def redirect_paths(tmp):
     se.STATE_FILE = os.path.join(tmp, "survivor_state.json")
     se.JOURNAL_FILE = os.path.join(tmp, "survivor_trades.json")
     se.OBITUARY_FILE = os.path.join(tmp, "survivor_obituary.md")
+    se.LOG_FILE = os.path.join(tmp, "survivor_engine.log")
     se._STATE_LOCK_FILE = os.path.join(tmp, ".survivor_state.flock")
 
 def bars(n, close, volume):
@@ -221,7 +221,7 @@ class SafeBehaviorRegression(unittest.TestCase):
     def setUp(self):
         self.tmp = self.enterContext(tempfile.TemporaryDirectory(prefix="survivor_regr_"))
         paths = ("BASE_DIR", "EXIT_LEDGER", "STATE_FILE", "JOURNAL_FILE",
-                 "OBITUARY_FILE", "_STATE_LOCK_FILE")
+                 "OBITUARY_FILE", "LOG_FILE", "_STATE_LOCK_FILE")
         for name in paths:
             self.addCleanup(setattr, se, name, getattr(se, name))
         redirect_paths(self.tmp)
@@ -231,11 +231,11 @@ class SafeBehaviorRegression(unittest.TestCase):
         }))
         NOW["dt"] = REAL_DT(2026, 10, 28, 10, 30, 0, tzinfo=se.IST)
         se.datetime = FixedDatetime
-        self.enterContext(patch.object(se, "send_telegram", return_value=True))
+        self.enterContext(patch.object(se, "send_alert", return_value=True))
         # speed: collapse the engine's wall-clock waits (patched engine reads these)
         for k, v in [("ENTRY_SETTLE_POLL_S", 0.001), ("ENTRY_SETTLE_TRIES", 3),
                      ("FLATTEN_POLL_S", 0.001), ("FLATTEN_POLL_N", 3),
-                     ("MONITOR_POLL_S", 0.01)]:
+                     ("MONITOR_POLL_S", 0.01), ("CANDLE_FETCH_MIN_INTERVAL_S", 0.0)]:
             self.enterContext(patch.object(se, k, v))
         # snapshot module globals we may patch per-test
         self._saved = {k: getattr(se, k) for k in
@@ -249,6 +249,11 @@ class SafeBehaviorRegression(unittest.TestCase):
     def tearDown(self):
         for k, v in self._saved.items(): setattr(se, k, v)
         se.datetime = REAL_DT
+        root = logging.getLogger()
+        for handler in list(root.handlers):
+            if getattr(handler, "baseFilename", "").startswith(self.tmp):
+                root.removeHandler(handler)
+                handler.close()
     # ── helpers
     def enable_long_signal(self):
         self.mock.candles["25"] = bars(60, 25000.0, 1000)
@@ -524,7 +529,8 @@ class SafeBehaviorRegression(unittest.TestCase):
         self.assertFalse(ta.is_alive())
 
     def test_p5_stale_engine_lock_recovered(self):
-        p = subprocess.Popen(["/bin/sleep", "0.05"]); p.wait()   # now-dead pid
+        cmd = ["/bin/sleep", "0.05"] if os.path.exists("/bin/sleep") else [sys.executable, "-c", "pass"]
+        p = subprocess.Popen(cmd); p.wait()   # now-dead pid
         lock = os.path.join(self.tmp, ".survivor_engine.lock")
         with open(lock, "w") as f: f.write(str(p.pid))
         self.run_cmd_tick()   # must recover the stale lock and proceed

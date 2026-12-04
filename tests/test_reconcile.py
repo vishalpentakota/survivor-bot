@@ -429,7 +429,8 @@ class Reconcile(TestCase):
         pending = dict(self.state(), active_trade=active)
         self.assertEqual(self.engine._flatten_trade(self.client(), pending.copy(), active, "HALT_FLATTENED"), 0)
         before = self.journal()
-        self.sdk.get_positions.side_effect = [self.response([])] * 3 + [TimeoutError]
+        # 2 snapshots inside closure() succeed; final post-verification snapshot fails with TimeoutError
+        self.sdk.get_positions.side_effect = [self.response([])] * 2 + [TimeoutError]
         status, output = self.report()
         self.assertEqual(status, 1, output)
         self.assertNotIn("Cash Overnight: True", output)

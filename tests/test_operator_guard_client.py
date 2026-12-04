@@ -65,7 +65,7 @@ class GuardAndTokenState(unittest.TestCase):
 
     def token_files(self, expiry):
         module = self.token_module
-        fs = Mock(wraps=os, O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY)
+        fs = Mock(wraps=os, O_CREAT=os.O_CREAT, O_EXCL=os.O_EXCL, O_WRONLY=os.O_WRONLY, O_RDWR=os.O_RDWR)
         fs.environ = {}
         fs.path = Mock(wraps=os.path)
         fs.path.exists.return_value = True
@@ -73,6 +73,7 @@ class GuardAndTokenState(unittest.TestCase):
         for name in ("close", "unlink", "replace"):
             setattr(fs, name, Mock())
         self.enterContext(patch.object(module, "os", fs))
+        self.flock = self.enterContext(patch.object(module, "_flock_exclusive"))
         self.enterContext(patch.object(module, "TOKEN_STATE_FILE", "/mock/token.json"))
         self.enterContext(patch.object(module, "open", mock_open(read_data=json.dumps(
             {"accessToken": "fixture-cache", "expiry": expiry.isoformat()}
@@ -105,10 +106,13 @@ class GuardAndTokenState(unittest.TestCase):
         self.renew.side_effect = [TimeoutError("synthetic refresh failure"), "fixture-refreshed"]
         with self.assertRaisesRegex(TimeoutError, "synthetic refresh failure"):
             manager.get_token()
-        self.assertEqual(fs.unlink.call_args_list, [call("/mock/token.json.lock")])
+        self.assertEqual(self.flock.call_args_list, [call(77, nonblocking=True)])
+        self.assertEqual(fs.close.call_args_list, [call(77)])
+        fs.unlink.assert_not_called()
         self.assertEqual(manager.get_token(), "fixture-refreshed")
+        self.assertEqual(self.flock.call_args_list, [call(77, nonblocking=True)] * 2)
         self.assertEqual(fs.close.call_args_list, [call(77), call(77)])
-        self.assertEqual(fs.unlink.call_args_list, [call("/mock/token.json.lock")] * 2)
+        fs.unlink.assert_not_called()
         fs.replace.assert_not_called()
 
     def test_failed_atomic_replacement_preserves_current_token_and_retries(self):
@@ -133,14 +137,17 @@ class GuardAndTokenState(unittest.TestCase):
               patch.object(module.tempfile, "NamedTemporaryFile", create_temp)):
             with self.assertRaisesRegex(OSError, "synthetic replace failure"):
                 manager.renew_token()
-            self.assertEqual(fs.unlink.call_args_list,
-                             [call("/mock/temp-token"), call("/mock/token.json.lock")])
+            self.assertEqual(fs.unlink.call_args_list, [call("/mock/temp-token")])
+            self.assertEqual(fs.close.call_args_list, [call(77)])
             self.assertEqual((manager.get_token(), manager.token_expiry), ("fixture-cache", expiry))
             temporary.reset_mock()
             self.assertEqual(manager.renew_token(), "fixture-replacement")
+        self.assertEqual(fs.close.call_args_list, [call(77), call(77)])
+        self.assertEqual(self.flock.call_args_list, [call(77, nonblocking=True)] * 2)
         self.assertEqual(auth.post.call_count, 2)
         self.assertEqual(fs.replace.call_args_list, [call("/mock/temp-token", "/mock/token.json")] * 2)
-        self.assertEqual(create_temp.call_args_list, [call(mode="w", dir="/mock", delete=False)] * 2)
+        expected_dir = os.path.dirname(os.path.abspath("/mock/token.json"))
+        self.assertEqual(create_temp.call_args_list, [call(mode="w", dir=expected_dir, delete=False)] * 2)
         self.assertEqual(json.loads("".join(write.args[0] for write in temporary.write.call_args_list)), {
                 "access_token": "fixture-replacement",
                 "expiry": (self.now + timedelta(hours=23)).isoformat(),
