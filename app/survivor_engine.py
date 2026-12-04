@@ -316,6 +316,7 @@ FLATTEN_POLL_S = 0.5         # wait between flatten-order status polls
 EXIT_ESCALATION_SECONDS = 30
 FLATTEN_POLL_N = 10          # status polls per flatten order before unresolved
 MONITOR_POLL_S = 5            # wait between live-monitor iterations
+HEARTBEAT_SAVE_INTERVAL_S = 60.0  # persist last_heartbeat at least every 60s while a trade is open
 CANDLE_FETCH_MIN_INTERVAL_S = 0.12  # ~8.3 req/s pacing across parallel scan threads
 
 
@@ -2391,9 +2392,18 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
     - Fires immediate MARKET exit if Stop-Loss, Target, or 25m Theta Kill is hit.
     """
     start_ts = time.time()
+    last_save_ts = start_ts
+    prev_hb = state.get("last_heartbeat")
+    if prev_hb:
+        try:
+            hb_age = (datetime.now(IST) - _parse_ist_timestamp(prev_hb)).total_seconds()
+            if hb_age > 0:
+                last_save_ts = start_ts - min(hb_age, HEARTBEAT_SAVE_INTERVAL_S)
+        except Exception:
+            pass
     outage_alerted = False
     saved_fingerprint = json.dumps(state, sort_keys=True, default=str)
-    while time.time() - start_ts < max_seconds:
+    while (loop_now := time.time()) - start_ts < max_seconds:
         active = state.get("active_trade")
         if not active:
             return
@@ -2459,6 +2469,12 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
                 updated = state.copy()
                 updated["quote_outage"] = outage
                 _save_state_update(state, updated)
+                saved_fingerprint = json.dumps(state, sort_keys=True, default=str)
+                last_save_ts = loop_now
+            elif (loop_now - last_save_ts) >= HEARTBEAT_SAVE_INTERVAL_S:
+                save_state(state)
+                saved_fingerprint = json.dumps(state, sort_keys=True, default=str)
+                last_save_ts = loop_now
             if not outage_alerted:
                 _alert_quote_outage(outage)
                 outage_alerted = True
@@ -2466,6 +2482,8 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
             continue
         if outage and (outage["security_id"], outage["exchange_segment"]) == (sec_id, exch):
             _clear_quote_outage(state)
+            saved_fingerprint = json.dumps(state, sort_keys=True, default=str)
+            last_save_ts = loop_now
             outage_alerted = False
 
         try:
@@ -2547,9 +2565,10 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
             if status != "RESTING":
                 return _flatten_trade(client, state, active, "PROTECTION_EXIT")
         current_fingerprint = json.dumps(state, sort_keys=True, default=str)
-        if current_fingerprint != saved_fingerprint:
+        if current_fingerprint != saved_fingerprint or (loop_now - last_save_ts) >= HEARTBEAT_SAVE_INTERVAL_S:
             save_state(state)
             saved_fingerprint = json.dumps(state, sort_keys=True, default=str)
+            last_save_ts = loop_now
 
         time.sleep(MONITOR_POLL_S)
 
@@ -2557,7 +2576,7 @@ def monitor_active_trade_loop(client: SurvivorDhanClient, state: Dict, live: boo
     active = state.get("active_trade")
     if active:
         current_fingerprint = json.dumps(state, sort_keys=True, default=str)
-        if current_fingerprint != saved_fingerprint:
+        if current_fingerprint != saved_fingerprint or (loop_now - last_save_ts) >= HEARTBEAT_SAVE_INTERVAL_S:
             save_state(state)
         if not quiet_scan:
             print(f"🛡️ Holding {active['symbol']} | Entry: ₹{active['entry_price']} | SL: ₹{active['stop_loss']} | TP: ₹{active['target_price']} (5s monitor continuing on next tick)")

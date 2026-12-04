@@ -315,6 +315,66 @@ class Phase2OptimizationTests(unittest.TestCase):
         self.assertTrue(any("Index scan failed for NIFTY" in msg for msg in idx_logs.output), idx_logs.output)
         self.assertTrue(any("Index scan failed for BANKNIFTY" in msg for msg in idx_logs.output), idx_logs.output)
 
+    def test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open(self):
+        now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz is not None else now.replace(tzinfo=None)
+
+        active = {
+            "symbol": "TRENT", "security_id": "1964", "exchange_segment": "NSE_EQ",
+            "instrument_type": "EQUITY", "weapon": "EQUITY_5X", "direction": "LONG",
+            "entry_side": "BUY", "quantity": 10, "entry_price": 3000.0,
+            "stop_loss": 2955.0, "initial_stop_loss": 2955.0, "target_price": 3090.0,
+            "sl_order_id": "sl-1", "tick_size": 0.05,
+            "entry_time": datetime(2026, 11, 23, 10, 10, tzinfo=IST).isoformat(),
+            "peak_pts_gain": 0.0,
+        }
+        # 1. Flat 260s window at 5s poll: saves at 60, 120, 180, 240s (4 saves vs 52 before)
+        state = {"status": "ALIVE", "active_trade": dict(active), "last_heartbeat": now.isoformat()}
+        save_times = []
+        clock = [0.0]
+        ticks = iter([0.0] + [float(t) for t in range(0, 265, 5)])
+
+        def _next_time():
+            clock[0] = next(ticks, 260.0)
+            return clock[0]
+
+        with (patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": 10}]),
+              patch.object(se, "_inspect_active_stop", return_value="RESTING"),
+              patch.object(se, "_get_latest_tick_ltp", return_value=3000.0),
+              patch.object(se, "save_state", side_effect=lambda s: save_times.append(clock[0])),
+              patch.object(se, "datetime", _FixedDateTime),
+              patch.object(se.time, "time", side_effect=_next_time),
+              patch.object(se.time, "sleep")):
+            se.monitor_active_trade_loop(MagicMock(), state, max_seconds=260, quiet_scan=True)
+        self.assertEqual(save_times, [60.0, 120.0, 180.0, 240.0])
+
+        # 2. Handoff with 45s-old persisted heartbeat: first save triggers at +15s (<=60s total gap)
+        stale_hb = (now - timedelta(seconds=45)).isoformat()
+        state2 = {"status": "ALIVE", "active_trade": dict(active), "last_heartbeat": stale_hb}
+        save_times2 = []
+        clock2 = [0.0]
+        ticks2 = iter([0.0] + [float(t) for t in range(0, 85, 5)])
+
+        def _next_time2():
+            clock2[0] = next(ticks2, 80.0)
+            return clock2[0]
+
+        with (patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": 10}]),
+              patch.object(se, "_inspect_active_stop", return_value="RESTING"),
+              patch.object(se, "_get_latest_tick_ltp", return_value=3000.0),
+              patch.object(se, "save_state", side_effect=lambda s: save_times2.append(clock2[0])),
+              patch.object(se, "datetime", _FixedDateTime),
+              patch.object(se.time, "time", side_effect=_next_time2),
+              patch.object(se.time, "sleep")):
+            se.monitor_active_trade_loop(MagicMock(), state2, max_seconds=80, quiet_scan=True)
+        self.assertEqual(save_times2, [15.0, 75.0])
+
 
 if __name__ == "__main__":
     unittest.main()
