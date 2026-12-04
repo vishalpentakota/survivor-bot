@@ -157,7 +157,11 @@ class WriteSafetyTests(unittest.TestCase):
         self.check_reconnect("0", contended=True, cached=False)
 
     def test_authorized_reconnect(self):
-        self.check_reconnect("1", contended=True, live=True)
+        self.check_reconnect("1", contended=False, live=True)
+
+    def test_authorized_reconnect_contended_denies_stale_token(self):
+        with self.assertRaises(self.token_module.CachedTokenUnavailable):
+            self.check_reconnect("1", contended=True, live=True)
 
     def run_flatten(self, flag=None, live=False):
         if flag is not None:

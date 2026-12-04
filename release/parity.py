@@ -99,6 +99,8 @@ ROLLBACK_MODULES = (
     "eod_ownership", "market_preflight", "survivor_engine", "verified_exit",
 )
 HARNESS = ("offline.py", "rollback_preflight.py", "requirements-offline.txt", "README.md")
+RELEASE_TEST_FILES = ("parity.py", "rollback_preflight.py", "source_review.py", "source-provenance.json")
+SCRIPT_TEST_FILES = ("scripts/survivor_board_mirror.py",)
 LOCAL_PYTHON = DEPLOYED / ".venv/bin/python"
 REVIEWED_ADDITIONS = {
     "entry_protection": ("Entry fill and protective stop coordination", "b3c324a5a40a22273a1d9677c4fce01f435e9ea11fc7e01099bfecf9aa357e89"),
@@ -148,6 +150,27 @@ def apply_source_review(drift, review):
         inventory = module["inventory"]
         pending = [scope for scope, row in inventory.items()
                    if row["classification"] == "unreviewed"]
+        if name not in drift:
+            source_sha = module.get("source_sha256") or {}
+            if (module.get("lifecycle") == "retired_excluded"
+                    and source_sha.get("deployed") is None
+                    and source_sha.get("candidate") is None
+                    and not pending):
+                stem = Path(name).stem
+                if stem in CANDIDATE_MODULES or stem in ROLLBACK_MODULES:
+                    raise ValueError(f"Retired module included in a supported archive: {name}")
+                drift[name] = {
+                    "rollback_sha256": None,
+                    "candidate_sha256": None,
+                    "candidate_exported": False,
+                    "rollback_exported": False,
+                    "change": "absent",
+                    "classification": "retired_excluded",
+                    "reason": "Retired legacy simulator absent from both deployed baseline and candidate",
+                    "unreviewed_scopes": [],
+                }
+                continue
+            raise KeyError(name)
         drift[name]["unreviewed_scopes"] = pending
         if not module["matches_ledger"] and drift[name]["change"] == "modified":
             drift[name].update(classification="unreviewed",
@@ -179,6 +202,16 @@ def export_files(source, modules, *, tests=False):
     for name in HARNESS:
         payload[name] = (CANDIDATE / "release" / name).read_bytes()
     if tests:
+        for name in RELEASE_TEST_FILES:
+            path = CANDIDATE / "release" / name
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Expected a regular release harness file: {path}")
+            payload[f"release/{name}"] = path.read_bytes()
+        for rel in SCRIPT_TEST_FILES:
+            path = CANDIDATE / rel
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Expected a regular script file: {path}")
+            payload[rel] = path.read_bytes()
         for path in sorted((CANDIDATE / "tests").glob("test_*.py")):
             if path.is_symlink():
                 raise ValueError(f"Unexpected test symlink: {path}")
