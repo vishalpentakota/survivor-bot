@@ -377,7 +377,7 @@ def _safe_get_positions(client) -> Optional[List[Dict]]:
     return resp["data"]
 
 
-def send_telegram(message: str) -> bool:
+def send_alert(message: str) -> bool:
     """Emit an operator alert through stdout + rotating log and acknowledge once emitted."""
     try:
         print(f"🚨 {message}", flush=True)
@@ -402,7 +402,7 @@ def _entry_window_open(hhmm=None):
 
 
 def _exit_coordinator(client, *, budget=None):
-    return ExitCoordinator(client.dhan if client else None, EXIT_LEDGER, send_telegram, polls=FLATTEN_POLL_N,
+    return ExitCoordinator(client.dhan if client else None, EXIT_LEDGER, send_alert, polls=FLATTEN_POLL_N,
                            interval=FLATTEN_POLL_S, deadline=EXIT_ESCALATION_SECONDS,
                            entry_allowed=_entry_window_open, budget=budget)
 
@@ -1314,7 +1314,7 @@ def evaluate_index_signal(df: pd.DataFrame) -> Dict:
 
     # ── Phase 1 (1.2): Regime filter — skip entries in choppy markets ──
     # ADX < 20 means no clear trend → EMA crossover signals whipsaw.
-    # Log the regime so Telegram probe can track how often we sit out.
+    # Log the regime so operator probes can track how often we sit out.
     if regime == "CHOPPY":
         return {
             "signal": "NONE",
@@ -2375,7 +2375,7 @@ def _inspect_active_stop(client, state, active, tick, *, trigger=None):
 
 
 def _alert_quote_outage(outage):
-    send_telegram(f"QUOTE_UNAVAILABLE: {outage['exchange_segment']}:{outage['security_id']} "
+    send_alert(f"QUOTE_UNAVAILABLE: {outage['exchange_segment']}:{outage['security_id']} "
                   f"pending since {outage['started_at']}. New entries blocked pending a fresh broker quote.")
 
 
@@ -2634,8 +2634,8 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
     """
     Tick body. cmd_tick holds the engine lock for authorized live trading.
     When `quiet_scan=True` (used by `no_agent=True` zero-token cron jobs), routine idle/scan/cooldown
-    ticks produce EMPTY stdout so Telegram is only pinged on actual trade entries, trade exits,
-    EOD square-offs, daily target locks, or mortality events!
+    ticks produce EMPTY stdout so operator alerts (e.g. Slack via Hermes) are only pinged on actual
+    trade entries, trade exits, EOD square-offs, daily target locks, or mortality events!
     """
     live = policy.trade
     state = load_state(read_only=not live)
@@ -3365,7 +3365,7 @@ def main():
         if cmd_flatten(policy, scheduled=args.scheduled):
             sys.exit(1)
     elif args.action == "eod-alerts":
-        _eod_store().drain(send_telegram)
+        _eod_store().drain(send_alert)
     elif args.action == "simulate-coma-test":
         # Non-destructive self-test of the coma/obituary logic using a mock state copy
         print("Running non-destructive self-test of Option 2 Permanent Coma logic...")

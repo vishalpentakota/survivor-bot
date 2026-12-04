@@ -21,7 +21,7 @@ class VerifiedExits(unittest.TestCase):
         self.enterContext(patch.object(self.engine, 'EXIT_LEDGER', Path(directory) / 'exits.json'))
         self.enterContext(patch.object(self.engine, 'JOURNAL_FILE', str(Path(directory) / 'journal.json')))
         self.enterContext(patch.object(self.engine.time, 'sleep'))
-        self.enterContext(patch.object(self.engine, 'send_telegram', return_value=False))
+        self.enterContext(patch.object(self.engine, 'send_alert', return_value=False))
         self.sdk = self.sdk.dhanhq.return_value
         self.sdk.MARKET = "MARKET"
         self.sdk.SL = "SL"
@@ -186,18 +186,18 @@ class VerifiedExits(unittest.TestCase):
         rows = self.opening_orders()
         self.book(rows)
         self.exit_submit(rows, iter([('PENDING', 0, 5)]))
-        with patch.object(self.engine, 'EXIT_ESCALATION_SECONDS', 0),              patch.object(self.engine, 'send_telegram', side_effect=OSError) as notify:
+        with patch.object(self.engine, 'EXIT_ESCALATION_SECONDS', 0),              patch.object(self.engine, 'send_alert', side_effect=OSError) as notify:
             self.assertFalse(self.client().emergency_flatten_all().flat)
             notify.assert_called_once()
         rows['2'].update(orderStatus='TRADED', filledQty=5)
         self.sdk.get_positions.return_value = self.response([])
-        with patch.object(self.engine, 'send_telegram', return_value=False) as notify:
+        with patch.object(self.engine, 'send_alert', return_value=False) as notify:
             self.assertTrue(self.client().emergency_flatten_all().flat)
             notify.assert_called_once()
         state = json.loads(self.engine.EXIT_LEDGER.read_text())
         self.assertIsNone(state['cycle'])
         self.assertEqual(len(state['alerts']), 1)
-        with patch.object(self.engine, 'send_telegram', return_value=True) as notify:
+        with patch.object(self.engine, 'send_alert', return_value=True) as notify:
             self.assertTrue(self.client().emergency_flatten_all().flat)
             notify.assert_called_once()
         self.assertEqual(json.loads(self.engine.EXIT_LEDGER.read_text())['alerts'], {})

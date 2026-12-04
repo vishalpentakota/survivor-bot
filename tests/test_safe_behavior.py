@@ -231,7 +231,7 @@ class SafeBehaviorRegression(unittest.TestCase):
         }))
         NOW["dt"] = REAL_DT(2026, 10, 28, 10, 30, 0, tzinfo=se.IST)
         se.datetime = FixedDatetime
-        self.enterContext(patch.object(se, "send_telegram", return_value=True))
+        self.enterContext(patch.object(se, "send_alert", return_value=True))
         # speed: collapse the engine's wall-clock waits (patched engine reads these)
         for k, v in [("ENTRY_SETTLE_POLL_S", 0.001), ("ENTRY_SETTLE_TRIES", 3),
                      ("FLATTEN_POLL_S", 0.001), ("FLATTEN_POLL_N", 3),

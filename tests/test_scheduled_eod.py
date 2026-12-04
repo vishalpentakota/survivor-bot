@@ -108,7 +108,7 @@ class ScheduledEod(unittest.TestCase):
                                               monotonic=lambda: self.clock.value, sleep=sleep),
                          load_env_file=lambda **_: {})
             if self.notify is not None:
-                scope["send_telegram"] = self.notify
+                scope["send_alert"] = self.notify
             if self.configure_cli is not None:
                 self.configure_cli(scope)
 

@@ -60,7 +60,7 @@ class EntryProtection(unittest.TestCase):
         self.assertIs(verified_exit.time.sleep, entry_protection.time.sleep)
         self.enterContext(patch.object(self.engine, "time", SimpleNamespace(
             sleep=self.sleep, time=lambda: self.time_elapsed)))
-        self.enterContext(patch.object(self.engine, "send_telegram", return_value=False))
+        self.enterContext(patch.object(self.engine, "send_alert", return_value=False))
         (self.directory / "exchange_calendar.json").write_text(json.dumps({
             "source": "Mock exchange calendar fixture",
             "sessions": {"2026-11-23": ["09:15", "15:30"], "2026-11-24": ["09:15", "15:30"]},

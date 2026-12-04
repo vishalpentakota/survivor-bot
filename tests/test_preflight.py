@@ -223,7 +223,7 @@ class PreflightTests(unittest.TestCase):
         self.enterContext(patch.object(engine, "_recovery_pending", return_value=False))
         self.stop = self.enterContext(patch.object(engine, "_inspect_active_stop", return_value="RESTING"))
         self.flatten = self.enterContext(patch.object(engine, "_flatten_trade", return_value=0))
-        self.alert = self.enterContext(patch.object(engine, "send_telegram", return_value=False))
+        self.alert = self.enterContext(patch.object(engine, "send_alert", return_value=False))
         self.sdk.get_positions.return_value = self.ok([dict(
             securityId="23", exchangeSegment="NSE_EQ", productType="INTRADAY", netQty=1)])
         state = engine.load_state()

@@ -207,7 +207,7 @@ def stub(engine):
     def unexpected(*args, **kwargs):
         raise RuntimeError("Unexpected token management or notification path")
     engine.DhanTokenManager = unexpected
-    engine.send_telegram = unexpected
+    engine.send_alert = unexpected
 
 
 def write(path, data):

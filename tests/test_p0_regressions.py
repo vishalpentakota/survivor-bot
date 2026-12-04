@@ -27,13 +27,13 @@ import verified_exit
 
 
 class P0RegressionTests(unittest.TestCase):
-    def test_p0_1_send_telegram_acknowledges_and_clears_alerts_and_eod_outbox(self):
+    def test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox(self):
         with tempfile.TemporaryDirectory() as tmp:
             # 1. ExitCoordinator.deliver clears survivor_exits.json["alerts"] after emission
             ledger_path = Path(tmp) / "exits.json"
             state = {"cycle": None, "alerts": {"a1": "Exposure UNKNOWN"}, "fills": {}, "flat_book": None}
             verified_exit.persist(ledger_path, state)
-            coord = verified_exit.ExitCoordinator(MagicMock(), ledger_path, se.send_telegram, polls=1, interval=0, deadline=30)
+            coord = verified_exit.ExitCoordinator(MagicMock(), ledger_path, se.send_alert, polls=1, interval=0, deadline=30)
             buf = io.StringIO()
             with redirect_stdout(buf):
                 with verified_exit.locked(ledger_path) as loaded:
@@ -46,9 +46,9 @@ class P0RegressionTests(unittest.TestCase):
             store.record("2026-11-23", "deadline_breach", "EOD breach")
             buf1, buf2 = io.StringIO(), io.StringIO()
             with redirect_stdout(buf1):
-                store.drain(se.send_telegram)
+                store.drain(se.send_alert)
             with redirect_stdout(buf2):
-                store.drain(se.send_telegram)
+                store.drain(se.send_alert)
             self.assertIn("EOD breach", buf1.getvalue())
             self.assertEqual(buf2.getvalue(), "")
 
