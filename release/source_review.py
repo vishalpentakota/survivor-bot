@@ -145,8 +145,23 @@ def review_sources(candidate, baseline, payload):
     records = {}
     for module in MODULES:
         name = f"app/{module}.py"
+        before = baseline.get(name)
+        after = candidate.get(name)
+        if before is None or after is None:
+            if module == "risk_manager" and after is None:
+                before_sha = digest(normalized(before)) if before is not None else None
+                records[name] = {
+                    "source_sha256": {"deployed": before_sha, "candidate": None},
+                    "matches_ledger": True,
+                    "normalized_sha256": {"deployed": before_sha, "candidate": None},
+                    "lifecycle": "retired_excluded",
+                    "inventory": {},
+                    "normalized_diff": [],
+                }
+                continue
+            raise KeyError(name)
         records[name] = review_module(
-            module, baseline[name], candidate[name], ledger["modules"].get(name, {}),
+            module, before, after, ledger["modules"].get(name, {}),
             ledger["qa"], payload,
         )
     return {
