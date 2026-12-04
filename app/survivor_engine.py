@@ -338,7 +338,7 @@ class _CandleRateLimiter:
         if interval <= 0:
             return
         with self._lock:
-            now = time.monotonic()
+            now = monotonic()
             wait = self._next_allowed - now
             if wait > 0:
                 self._next_allowed += interval
