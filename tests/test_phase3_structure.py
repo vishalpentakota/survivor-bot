@@ -143,7 +143,8 @@ class Phase3StructureTests(unittest.TestCase):
         result = source_review.review_module("survivor_engine", lf_src, crlf_src, review, {}, {})
         self.assertTrue(result["matches_ledger"])
 
-        # Absent risk_manager on both sides must not raise KeyError during source review / apply_source_review
+        # risk_manager was deleted and must not be in source_review.MODULES
+        self.assertNotIn("risk_manager", source_review.MODULES)
         active = {f"app/{m}.py": b"x = 1\n" for m in parity.CANDIDATE_MODULES}
         rb_no_rm = {f"app/{m}.py": b"x = 1\n" for m in parity.ROLLBACK_MODULES}
         drift = parity.compare(active, rb_no_rm)

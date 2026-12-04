@@ -1,4 +1,4 @@
-"""Line-level release provenance for the five drift modules."""
+"""Line-level release provenance for the active drift modules."""
 
 import ast
 from collections import Counter
@@ -10,7 +10,7 @@ import re
 
 
 REVIEW_PATH = Path(__file__).with_name("source-provenance.json")
-MODULES = ("cloud_guard", "cloud_probe", "dhan_broker", "risk_manager", "survivor_engine")
+MODULES = ("cloud_guard", "cloud_probe", "dhan_broker", "survivor_engine")
 
 
 def normalized(raw):
@@ -145,25 +145,8 @@ def review_sources(candidate, baseline, payload):
     records = {}
     for module in MODULES:
         name = f"app/{module}.py"
-        before = baseline.get(name)
-        after = candidate.get(name)
-        if before is None or after is None:
-            if module == "risk_manager" and after is None:
-                if before is None:
-                    continue
-                before_sha = digest(normalized(before))
-                records[name] = {
-                    "source_sha256": {"deployed": before_sha, "candidate": None},
-                    "matches_ledger": True,
-                    "normalized_sha256": {"deployed": before_sha, "candidate": None},
-                    "lifecycle": "retired_excluded",
-                    "inventory": {},
-                    "normalized_diff": [],
-                }
-                continue
-            raise KeyError(name)
         records[name] = review_module(
-            module, before, after, ledger["modules"].get(name, {}),
+            module, baseline[name], candidate[name], ledger["modules"].get(name, {}),
             ledger["qa"], payload,
         )
     return {
