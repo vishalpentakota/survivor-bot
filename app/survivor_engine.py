@@ -133,7 +133,6 @@ DEATH_FLOOR = round(SEED_CAPITAL * (1.0 - MAX_LOSS_PCT), 2)  # ₹3,300.00
 ARMING_THRESHOLD = 15000.0  # Auto-arms mortality check once account is topped up (>= ₹15,000)
 
 OPTION_LOT_SIZE = 65        # Nifty 50 current lot size (verified via Dhan option_chain)
-MIN_CAPITAL_FOR_OPTIONS = 8000.0
 EQUITY_LEVERAGE = 5.0       # MIS 5x intraday boost
 ESTIMATED_ROUNDTRIP_CHARGES = 55.0  # ₹40 brokerage + ~₹15 STT/SEBI/GST
 
