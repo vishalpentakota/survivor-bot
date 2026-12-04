@@ -148,7 +148,7 @@ def isolate(fresh):
                 name = os.readlink(f"/proc/self/fd/{path}") if isinstance(path, int) else os.fsdecode(path)
                 if not Path(name).resolve().is_relative_to(ROOT):
                     raise PermissionError("Mutation outside scratch denied")
-        if event == "subprocess.Popen" and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
+        if event in {"subprocess.Popen", "os.posix_spawn"} and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
             return  # Existing dead-owner test; seccomp is inherited.
         if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"}:
             raise PermissionError("External process denied")
