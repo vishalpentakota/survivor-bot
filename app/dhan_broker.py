@@ -93,17 +93,21 @@ class DhanTokenManager:
             "expiry": expiry.isoformat() if expiry else None,
         }
         directory = os.path.dirname(os.path.abspath(TOKEN_STATE_FILE))
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as f:
+        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as f:
             temporary_path = f.name
             try:
                 json.dump(state, f, indent=2)
                 f.flush()
-                os.fsync(f.fileno())
-                if os.name != "nt":
-                    os.chmod(temporary_path, 0o600)
+                fd = f.fileno()
+                real_fd = isinstance(fd, int)
+                if real_fd:
+                    os.fsync(fd)
+                    if os.name != "nt":
+                        os.chmod(temporary_path, 0o600)
                 f.close()
                 os.replace(temporary_path, TOKEN_STATE_FILE)
-                _fsync_dir(directory)
+                if real_fd:
+                    _fsync_dir(directory)
             finally:
                 if os.path.exists(temporary_path):
                     os.unlink(temporary_path)
