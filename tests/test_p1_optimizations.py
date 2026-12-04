@@ -375,6 +375,28 @@ class Phase2OptimizationTests(unittest.TestCase):
             se.monitor_active_trade_loop(MagicMock(), state2, max_seconds=80, quiet_scan=True)
         self.assertEqual(save_times2, [15.0, 75.0])
 
+    def test_logging_setup_deferred_out_of_import_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "survivor_engine.log"
+            code = (
+                f"import logging, logging.handlers, pathlib, sys; "
+                f"sys.path.insert(0, {str(APP_DIR)!r}); "
+                "import survivor_engine as se; "
+                "assert not logging.getLogger().handlers, f'unexpected import-time handlers: {logging.getLogger().handlers}'; "
+                f"se.LOG_FILE = {str(log_path)!r}; "
+                f"assert not pathlib.Path({str(log_path)!r}).exists(); "
+                "se._configure_logging(); "
+                "handlers = logging.getLogger().handlers; "
+                "assert any(isinstance(h, logging.handlers.RotatingFileHandler) for h in handlers), handlers; "
+                "se.logger.info('startup ok'); "
+                "logging.shutdown(); "
+                f"assert pathlib.Path({str(log_path)!r}).exists(); "
+                "print('OK')"
+            )
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            self.assertEqual(proc.stdout.strip(), "OK")
+
 
 if __name__ == "__main__":
     unittest.main()

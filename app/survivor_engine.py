@@ -28,8 +28,8 @@ import errno
 import socket
 import argparse
 import logging
+import logging.handlers
 from concurrent.futures import ThreadPoolExecutor
-from logging.handlers import RotatingFileHandler
 from contextlib import contextmanager
 from decimal import Decimal
 from hashlib import sha256
@@ -99,15 +99,20 @@ STATE_FILE = os.path.join(BASE_DIR, "survivor_state.json")
 JOURNAL_FILE = os.path.join(BASE_DIR, "survivor_trades.json")
 OBITUARY_FILE = os.path.join(BASE_DIR, "survivor_obituary.md")
 LOG_FILE = os.path.join(BASE_DIR, "survivor_engine.log")
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[
-        RotatingFileHandler(LOG_FILE, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"),
-    ],
-)
 logger = logging.getLogger("survivor")
+
+
+def _configure_logging() -> None:
+    """Configure rotating file logging at CLI startup rather than module import time."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=[
+            logging.handlers.RotatingFileHandler(
+                LOG_FILE, maxBytes=5 * 1024 * 1024, backupCount=5, encoding="utf-8"
+            ),
+        ],
+    )
 
 # ─── Core Survival Constants ───────────────────────────────────────────────
 # P9 RECOVERY-MODE PROTECTIONS (drafted 2026-11-16, vnext reference tree):
@@ -3343,6 +3348,7 @@ def main():
         parser.error("--scheduled is only valid for flatten")
     if args.repair and args.action != "premarket":
         parser.error("--repair is only valid for premarket")
+    _configure_logging()
     policy = _resolve_role(args.action, live=args.live, repair=args.repair)
 
     if args.action == "status":
