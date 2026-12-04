@@ -189,11 +189,12 @@ def locked(path):
 
 def persist(path, state):
     path = Path(path)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+    encoded = json.dumps(state, allow_nan=False).encode("utf-8")
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent,
                                      prefix=".exit-", delete=False) as storage:
         temporary = storage.name
         try:
-            json.dump(state, storage, allow_nan=False)
+            storage.write(encoded)
             storage.flush()
             os.fsync(storage.fileno())
             storage.close()
@@ -204,6 +205,7 @@ def persist(path, state):
                 storage.close()
             if os.path.exists(temporary):
                 os.unlink(temporary)
+    return encoded
 
 
 class FlattenResult(list):
@@ -228,6 +230,7 @@ class ExitCoordinator:
         self.deadline = deadline
         self.entry_allowed = entry_allowed
         self.budget = budget
+        self._detail_cache = {}
 
     def check_deadline(self):
         if self.budget is not None and self.budget() <= 0:
@@ -250,7 +253,7 @@ class ExitCoordinator:
                 del state["alerts"][alert_id]
                 self.save(state)
 
-    def start(self, state, *, flatten, replay_fenced=False):
+    def start(self, state, *, flatten, replay_fenced=False, save=True):
         state["cycle"] = {
             "id": uuid4().hex, "deadline": time.time() + self.deadline,
             "pending": None, "flatten": flatten, "escalated": False, "confirmed": {}, "exposure": {},
@@ -261,7 +264,8 @@ class ExitCoordinator:
         else:
             state["replay_epoch"] = state["cycle"]["id"]
             state.pop("replay_executions", None)
-        self.save(state)
+        if save:
+            self.save(state)
         return state["cycle"]
 
     def escalate(self, state, message, verified):
@@ -298,6 +302,7 @@ class ExitCoordinator:
         return json.dumps(key, separators=(",", ":"))
 
     def snapshot(self):
+        self._detail_cache.clear()
         self.check_deadline()
         before = orders(self.broker)
         self.check_deadline()
@@ -330,7 +335,7 @@ class ExitCoordinator:
                                   or cycle and cycle.get("replay_epoch") != state["replay_epoch"]):
                 return FlattenResult("Flatten INCOMPLETE: replay evidence requires verification")
             self.deliver(state)
-            cycle = cycle or self.start(state, flatten=True, replay_fenced=replay_fenced)
+            cycle = cycle or self.start(state, flatten=True, replay_fenced=replay_fenced, save=False)
             if not cycle["flatten"] and cycle.get("protected"):
                 cycle["deadline"] = time.time() + self.deadline
             cycle["flatten"] = True
@@ -449,10 +454,15 @@ class ExitCoordinator:
 
     def detail(self, oid):
         self.check_deadline()
+        cached = self._detail_cache.get(oid)
+        if cached is not None:
+            return cached
         try:
-            return order_detail(self.broker, oid)
+            row = order_detail(self.broker, oid)
         except Exception as exc:
             raise ValueError("Order detail unavailable") from exc
+        self._detail_cache[oid] = row
+        return row
 
     def advance(self, state, cycle, key, rows, book, exposure, attempts, limit, deferred, verified):
         key_id = self.key_id(key)
@@ -672,6 +682,7 @@ class ExitCoordinator:
         else:
             cycle["pending_by_key"][key_id] = pending
         self.save(state)
+        self._detail_cache.clear()
         params = dict(security_id=security, exchange_segment=exchange, product_type=product,
                       transaction_type=side, quantity=qty, tag=tag)
         if entry is not None:
@@ -729,6 +740,7 @@ class ExitCoordinator:
         }
         cycle["pending_by_key"][key_id] = pending
         self.save(state)
+        self._detail_cache.clear()
         self.check_deadline_after_intent(state, cycle, previous)
         try:
             reply = self.broker.cancel_order(oid)
@@ -932,7 +944,7 @@ class ExitCoordinator:
             except MutationBlocked:
                 return None
             previous = state.copy()
-            cycle = self.start(state, flatten=False)
+            cycle = self.start(state, flatten=False, save=False)
             if workflow is not None:
                 cycle["entry_workflow"] = workflow
             try:

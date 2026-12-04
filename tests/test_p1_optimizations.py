@@ -1,0 +1,240 @@
+"""Regression & verification tests for Phase 2 (P1.1-P1.5) performance optimizations."""
+
+from datetime import datetime, timedelta
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import MagicMock, patch
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = REPO_ROOT / "app"
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+from cloud_guard import RolePolicy
+from eod_ownership import EodStore, IST
+import market_preflight
+import survivor_engine as se
+import verified_exit
+
+
+class Phase2OptimizationTests(unittest.TestCase):
+    def test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import(self):
+        code = (
+            f"import sys; sys.path.insert(0, {str(APP_DIR)!r}); "
+            "import survivor_engine as se; "
+            "assert 'pandas' not in sys.modules, 'pandas loaded eagerly'; "
+            "assert 'numpy' not in sys.modules, 'numpy loaded eagerly'; "
+            "assert se.DEATH_FLOOR == 3300.0; "
+            "pd_mod = se.pd; "
+            "assert 'pandas' in sys.modules and pd_mod is sys.modules['pandas']; "
+            "print('OK')"
+        )
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+        self.assertEqual(proc.stdout.strip(), "OK")
+
+    def test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cal_path = Path(tmp, "exchange_calendar.json")
+            cal_path.write_text(json.dumps({
+                "source": "NSE v1",
+                "sessions": {"2026-11-23": ["09:15", "15:30"]},
+            }), encoding="utf-8")
+
+            with patch.object(market_preflight, "ExchangeCalendar", wraps=market_preflight.ExchangeCalendar) as spy:
+                c1 = market_preflight.cached_exchange_calendar(tmp)
+                c2 = market_preflight.cached_exchange_calendar(tmp)
+                self.assertIs(c1, c2)
+                self.assertEqual(spy.call_count, 1)
+
+                # Updating file size/content invalidates cache immediately
+                cal_path.write_text(json.dumps({
+                    "source": "NSE v2 updated",
+                    "sessions": {"2026-11-23": ["09:15", "15:30"], "2026-11-24": ["09:15", "15:30"]},
+                }), encoding="utf-8")
+                c3 = market_preflight.cached_exchange_calendar(tmp)
+                self.assertIsNot(c3, c1)
+                self.assertEqual(spy.call_count, 2)
+                self.assertEqual(len(c3.sessions), 2)
+
+    def test_p1_3_journal_and_tick_cache_return_isolated_copies_and_invalidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            j_path = Path(tmp, "journal.json")
+            j_path.write_text(json.dumps([{"order_id": "1", "symbol": "SBIN"}]), encoding="utf-8")
+            with patch.object(se, "JOURNAL_FILE", str(j_path)):
+                first = se._read_exit_journal()
+                first[0]["symbol"] = "MUTATED"
+                second = se._read_exit_journal()
+                self.assertEqual(second[0]["symbol"], "SBIN")
+
+                j_path.write_text(json.dumps([{"order_id": "1", "symbol": "TCS"}, {"order_id": "2", "symbol": "INFY"}]), encoding="utf-8")
+                third = se._read_exit_journal()
+                self.assertEqual(len(third), 2)
+                self.assertEqual(third[0]["symbol"], "TCS")
+
+    def test_p1_3_save_state_owned_skips_pre_and_post_disk_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp, "state.json")
+            lock_path = Path(tmp, "state.flock")
+            with (patch.object(se, "BASE_DIR", tmp),
+                  patch.object(se, "STATE_FILE", str(state_path)),
+                  patch.object(se, "_STATE_LOCK_FILE", str(lock_path))):
+                snap = se.load_state()
+                snap["available_cash"] = 12345.0
+                with se._state_transaction():
+                    with (patch.object(se, "_read_state_storage", side_effect=AssertionError("unexpected pre-read")),
+                          patch.object(Path, "read_bytes", side_effect=AssertionError("unexpected post-read"))):
+                        se.save_state(snap)
+                self.assertIsInstance(snap.raw, bytes)
+                self.assertEqual(json.loads(snap.raw.decode("utf-8"))["available_cash"], 12345.0)
+
+    def test_p1_3_monitor_skips_save_state_on_unchanged_iterations(self):
+        now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz is not None else now.replace(tzinfo=None)
+
+        active = {
+            "symbol": "TRENT", "security_id": "1964", "exchange_segment": "NSE_EQ",
+            "instrument_type": "EQUITY", "weapon": "EQUITY_5X", "direction": "LONG",
+            "entry_side": "BUY", "quantity": 10, "entry_price": 3000.0,
+            "stop_loss": 2955.0, "initial_stop_loss": 2955.0, "target_price": 3090.0,
+            "sl_order_id": "sl-1", "tick_size": 0.05,
+            "entry_time": datetime(2026, 11, 23, 10, 10, tzinfo=IST).isoformat(),
+            "peak_pts_gain": 0.0,
+        }
+        state = {"status": "ALIVE", "active_trade": active}
+        # 3 ticks with unchanged LTP == entry_price (no state mutation)
+        ticks = iter([0.0, 0.1, 0.2, 0.3, 10.0, 10.0])
+        with (patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": 10}]),
+              patch.object(se, "_inspect_active_stop", return_value="RESTING"),
+              patch.object(se, "_get_latest_tick_ltp", return_value=3000.0),
+              patch.object(se, "save_state") as save_mock,
+              patch.object(se, "datetime", _FixedDateTime),
+              patch.object(se.time, "time", side_effect=lambda: next(ticks, 10.0)),
+              patch.object(se.time, "sleep")):
+            se.monitor_active_trade_loop(MagicMock(), state, max_seconds=1, quiet_scan=True)
+        save_mock.assert_not_called()
+
+        # Tick with higher LTP updates peak_pts_gain -> save_state IS called once
+        ticks2 = iter([0.0, 0.1, 10.0, 10.0])
+        with (patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[{"securityId": "1964", "netQty": 10}]),
+              patch.object(se, "_inspect_active_stop", return_value="RESTING"),
+              patch.object(se, "_get_latest_tick_ltp", return_value=3010.0),
+              patch.object(se, "save_state") as save_mock2,
+              patch.object(se, "datetime", _FixedDateTime),
+              patch.object(se.time, "time", side_effect=lambda: next(ticks2, 10.0)),
+              patch.object(se.time, "sleep")):
+            se.monitor_active_trade_loop(MagicMock(), state, max_seconds=1, quiet_scan=True)
+        save_mock2.assert_called_once()
+
+    def test_p1_3_eod_store_drain_empty_is_readonly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = EodStore(Path(tmp) / "eod.sqlite3")
+            # Missing DB returns immediately without creating DB or opening transaction
+            with patch.object(store, "transaction", side_effect=AssertionError("should not write")):
+                store.drain(lambda msg: True)
+            self.assertFalse(store.path.exists())
+
+            # Create DB with acknowledged incident, then verify drain skips write transaction
+            store.record("2026-11-23", "unknown", "test")
+            store.drain(lambda msg: True)
+            with patch.object(store, "transaction", side_effect=AssertionError("empty outbox should be read-only")):
+                store.drain(lambda msg: True)
+
+    def test_p1_1_detail_cache_deduplicates_within_snapshot_and_clears_on_next_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            broker = MagicMock()
+            row = {
+                "orderId": "o1", "orderStatus": "TRADED", "securityId": "99",
+                "exchangeSegment": "NSE_EQ", "productType": "INTRADAY",
+                "transactionType": "BUY", "quantity": 5, "filledQty": 5,
+                "averageTradedPrice": 100.0,
+            }
+            broker.get_order_list.return_value = {"status": "success", "data": [row]}
+            broker.get_positions.return_value = {"status": "success", "data": []}
+            broker.get_order_by_id.return_value = {"status": "success", "data": row}
+            coord = verified_exit.ExitCoordinator(broker, Path(tmp) / "exits.json", lambda m: True,
+                                                  polls=2, interval=0, deadline=30)
+            coord.snapshot()
+            coord.detail("o1")
+            coord.detail("o1")
+            self.assertEqual(broker.get_order_by_id.call_count, 1)
+
+            # Next snapshot clears the cache so broker contradictions are freshly detected
+            coord.snapshot()
+            coord.detail("o1")
+            self.assertEqual(broker.get_order_by_id.call_count, 2)
+
+    def test_p1_2_option_chart_uses_days_back_0_and_live_disables_fallback_and_budget_gates_equity_scan(self):
+        # 1. verify_option_chart_momentum requests today-only (days_back=0)
+        client = MagicMock()
+        client.fetch_candles.return_value = se.pd.DataFrame()
+        se.verify_option_chart_momentum(client, "50001")
+        self.assertEqual(client.fetch_candles.call_args.kwargs["days_back"], 0)
+
+        # 2. get_nearest_nifty_option(..., allow_fallback=False) skips security master CSV fallback
+        c2 = object.__new__(se.SurvivorDhanClient)
+        c2.dhan = MagicMock()
+        c2.dhan.option_chain.return_value = {"status": "failure", "remarks": "502"}
+        c2._fallback_option_from_security_master = MagicMock(side_effect=AssertionError("fallback must not run"))
+        with (patch.object(se, "broker_expiry", return_value="2026-11-26"),
+              patch.object(se, "_exchange_calendar")):
+            self.assertIsNone(c2.get_nearest_nifty_option("LONG", 10000.0, allow_fallback=False))
+        c2._fallback_option_from_security_master.assert_not_called()
+
+        # 3. _tick_with_state skips scan_equity_candidates when P8 remaining daily risk budget is exhausted
+        now = datetime(2026, 11, 23, 10, 15, tzinfo=IST)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now if tz is not None else now.replace(tzinfo=None)
+
+        state = {
+            "status": "ALIVE", "mortality_armed": True, "active_trade": None,
+            "daily_date": "2026-11-23", "daily_start_equity": 25000.0,
+            "daily_pnl": 0.0, "daily_trades_count": 1, "daily_halted": False,
+            "current_equity": 24400.0, "peak_equity": 25000.0, "available_cash": 24400.0,
+        }
+        c3 = MagicMock()
+        # daily_pnl = -600; daily_max_loss = 24400*0.045 = 1098 -> remaining = 498 < risk_per_trade (610)
+        c3.get_live_equity_and_positions.return_value = (24400.0, 24400.0, 0.0, [])
+        with (patch.object(se, "SurvivorDhanClient", return_value=c3),
+              patch.object(se, "load_state", return_value=state),
+              patch.object(se, "save_state"),
+              patch.object(se, "_recovery_pending", return_value=False),
+              patch.object(se, "_safe_get_positions", return_value=[]),
+              patch.object(se, "_resume_entry", return_value="idle"),
+              patch.object(se, "_entry_market_open", return_value=True),
+              patch.object(se, "INDEX_UNIVERSE", {}),
+              patch.object(se, "scan_equity_candidates", side_effect=AssertionError("should skip 18-stock scan")),
+              patch.object(se, "datetime", _FixedDateTime)):
+            se._tick_with_state(policy=RolePolicy(trade=True), quiet_scan=True, owner_fd=None)
+
+    def test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results(self):
+        import test_strategy_and_candles as tsc
+
+        closes = [100.0 + i * 1.3 for i in range(25)] + [132.0 - i * 2.5 for i in range(1, 15)]
+        df = tsc._make_ohlcv("2026-11-23T09:15:00+05:30", closes, spread=3.0)
+        ind = se.compute_indicators(df)
+        st_line, st_dir = se.compute_supertrend(df, period=10, multiplier=2.0)
+        self.assertTrue((ind["supertrend"].round(8) == st_line.round(8)).all())
+        self.assertTrue((ind["st_dir"] == st_dir).all())
+
+        # Direct epoch -> IST matches UTC -> IST conversion exactly
+        ts = datetime(2026, 11, 23, 9, 15, tzinfo=IST)
+        self.assertEqual(market_preflight.instant(int(ts.timestamp())), ts)
+        self.assertEqual(market_preflight.instant(int(ts.timestamp())).utcoffset(), timedelta(hours=5, minutes=30))
+
+
+if __name__ == "__main__":
+    unittest.main()

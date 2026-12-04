@@ -69,20 +69,36 @@ def scheduled_dispatch(instant, cli):
 class EodStore:
     def __init__(self, path):
         self.path = Path(path)
+        self._schema_key = None
+
+    def _ensure_schema(self, db):
+        try:
+            st = os.stat(self.path)
+            key = (st.st_ino, st.st_size > 0)
+        except OSError:
+            key = None
+        if key is not None and key == self._schema_key and key[1]:
+            return
+        db.execute("""CREATE TABLE IF NOT EXISTS attempts (
+                    id INTEGER PRIMARY KEY, day TEXT NOT NULL, slot TEXT NOT NULL,
+                    status TEXT NOT NULL, pid INTEGER NOT NULL, UNIQUE(day, slot))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS incidents (
+                    id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL,
+                    message TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS outbox (
+                    id TEXT PRIMARY KEY, acknowledged INTEGER NOT NULL DEFAULT 0)""")
+        try:
+            st = os.stat(self.path)
+            self._schema_key = (st.st_ino, True)
+        except OSError:
+            self._schema_key = None
 
     @contextmanager
     def transaction(self):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("PRAGMA synchronous=FULL")
             db.execute("BEGIN IMMEDIATE")
-            db.execute("""CREATE TABLE IF NOT EXISTS attempts (
-                        id INTEGER PRIMARY KEY, day TEXT NOT NULL, slot TEXT NOT NULL,
-                        status TEXT NOT NULL, pid INTEGER NOT NULL, UNIQUE(day, slot))""")
-            db.execute("""CREATE TABLE IF NOT EXISTS incidents (
-                        id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL,
-                        message TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0)""")
-            db.execute("""CREATE TABLE IF NOT EXISTS outbox (
-                        id TEXT PRIMARY KEY, acknowledged INTEGER NOT NULL DEFAULT 0)""")
+            self._ensure_schema(db)
             yield db
 
     def begin(self, day, slot):
@@ -130,23 +146,31 @@ class EodStore:
             return self._record(db, day, status, details)
 
     def drain(self, notify):
+        if not self.path.is_file():
+            return
         with open(str(self.path) + ".delivery.lock", "a", encoding="utf-8") as owner:
             try:
                 _flock_nb(owner)
             except BlockingIOError:
                 return
-            with self.transaction() as db:
+            with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='outbox'").fetchone() is None:
+                    return
                 pending = db.execute("""SELECT incidents.id, message FROM incidents
                                          JOIN outbox USING(id) WHERE acknowledged=0
                                          ORDER BY incidents.rowid""").fetchall()
+            if not pending:
+                return
+            acknowledged_ids = []
             for alert_id, message in pending:
                 try:
-                    acknowledged = notify(message) is True
+                    if notify(message) is True:
+                        acknowledged_ids.append((alert_id,))
                 except Exception:
                     continue
-                if acknowledged:
-                    with self.transaction() as db:
-                        db.execute("UPDATE outbox SET acknowledged=1 WHERE id=?", (alert_id,))
+            if acknowledged_ids:
+                with self.transaction() as db:
+                    db.executemany("UPDATE outbox SET acknowledged=1 WHERE id=?", acknowledged_ids)
 
 
 def owner_record(path):

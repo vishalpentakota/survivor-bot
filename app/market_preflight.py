@@ -11,13 +11,18 @@ from datetime import date, datetime, time, timedelta, timezone
 import json
 import logging
 import math
+import os
 from pathlib import Path
+from threading import Lock
 
 from eod_ownership import IST
 from verified_exit import STATUSES, WORKING, fill, instrument, orders, response_data
 
 
 logger = logging.getLogger("survivor.market_preflight")
+
+_CALENDAR_CACHE_LOCK = Lock()
+_CALENDAR_CACHE = {}
 
 
 MAX_BAR_AGE = timedelta(minutes=3)
@@ -37,7 +42,7 @@ def number(value, *, allow_zero=False):
 
 def instant(value):
     if type(value) in (int, float):
-        parsed = datetime.fromtimestamp(value, tz=timezone.utc)
+        return datetime.fromtimestamp(value, tz=IST)
     elif isinstance(value, str):
         if not value.strip():
             raise ValueError("Missing market timestamp (no trade data)")
@@ -50,7 +55,7 @@ def instant(value):
                 raise ValueError(f"Unrecognized market timestamp: {value!r}") from exc
             if parsed.strftime("%d/%m/%Y %H:%M:%S") != value:
                 raise ValueError(f"Unrecognized market timestamp: {value!r}")
-            parsed = parsed.replace(tzinfo=IST)
+            return parsed.replace(tzinfo=IST)
     else:
         raise ValueError("Invalid market timestamp")
     if parsed.utcoffset() is None:
@@ -112,6 +117,23 @@ class ExchangeCalendar:
             if (expiry - today).days >= self.min_expiry_days and self.sessions.get(expiry) is not None:
                 return expiry.isoformat()
         raise ValueError("No expiry satisfies policy and exchange calendar")
+
+
+def cached_exchange_calendar(app_dir):
+    """Return a cached ExchangeCalendar keyed by (resolved_path, ino, mtime_ns, size)."""
+    path = Path(app_dir, "exchange_calendar.json")
+    st = os.stat(path)
+    key = (str(path.resolve()), st.st_ino, st.st_mtime_ns, st.st_size)
+    with _CALENDAR_CACHE_LOCK:
+        cached = _CALENDAR_CACHE.get(key)
+    if cached is not None:
+        return cached
+    cal = ExchangeCalendar(app_dir)
+    with _CALENDAR_CACHE_LOCK:
+        if len(_CALENDAR_CACHE) > 16:
+            _CALENDAR_CACHE.clear()
+        _CALENDAR_CACHE[key] = cal
+    return cal
 
 
 def broker_expiry(broker, security_id, calendar, today):
