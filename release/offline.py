@@ -349,7 +349,8 @@ def main():
         pattern = "test_safe_behavior.py" if args.action == "safety-tests" else "test_*.py"
         suite = unittest.defaultTestLoader.discover(str(ROOT / "tests"), pattern=pattern)
         result = unittest.TextTestRunner(verbosity=1).run(suite)
-        require(result.testsRun > 0 and result.wasSuccessful(), "Exported tests failed")
+        require(result.testsRun > 0 and result.wasSuccessful() and not result.skipped,
+                "Exported tests failed or skipped")
         return
     broker_orders = ()
     if args.action == "rollback":

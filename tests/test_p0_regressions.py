@@ -120,13 +120,14 @@ class P0RegressionTests(unittest.TestCase):
             self.assertEqual(str(exc), "Token renewal failed after 3 attempts: ConnectionError")
 
             # Non-JSON HTML/text response echoing credentials must also be redacted
+            state_path_html = Path(tmp) / "token_html.json"
             echo_html = SimpleNamespace(
                 status_code=502,
                 text=f"<html>Error on /app/generateAccessToken?pin={secret_pin}&totp={secret_totp}</html>",
                 json=MagicMock(side_effect=ValueError("not json")),
             )
             fake_requests_html = SimpleNamespace(post=MagicMock(return_value=echo_html))
-            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path_html)),
                   patch.dict(sys.modules, {"requests": fake_requests_html, "pyotp": fake_pyotp}),
                   patch.object(dhan_broker.time, "time", return_value=10.0),
                   patch.object(dhan_broker.time, "sleep"),
@@ -137,6 +138,7 @@ class P0RegressionTests(unittest.TestCase):
                 )
                 with self.assertRaises(Exception) as err_html:
                     tm_html.get_token()
+            self.assertEqual(fake_requests_html.post.call_count, 3)
             self.assertIsNone(err_html.exception.__cause__)
             self.assertIsNone(err_html.exception.__context__)
             combined_html = (
@@ -148,13 +150,14 @@ class P0RegressionTests(unittest.TestCase):
                 self.assertNotIn(forbidden, combined_html, f"Leaked credential in HTML snippet {forbidden!r}: {combined_html}")
 
             # Error JSON echoing credentials must also be redacted
+            state_path_json = Path(tmp) / "token_json.json"
             echo_resp = SimpleNamespace(
                 status_code=401,
                 text="",
                 json=lambda: {"message": f"Denied for https://auth.dhan.co/app/generateAccessToken?pin={secret_pin}&totp={secret_totp}"},
             )
             fake_requests2 = SimpleNamespace(post=MagicMock(return_value=echo_resp))
-            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path_json)),
                   patch.dict(sys.modules, {"requests": fake_requests2, "pyotp": fake_pyotp}),
                   patch.object(dhan_broker.time, "time", return_value=10.0),
                   patch.object(dhan_broker.time, "sleep"),
@@ -165,6 +168,9 @@ class P0RegressionTests(unittest.TestCase):
                 )
                 with self.assertRaises(Exception) as err_ctx2:
                     tm2.get_token()
+            self.assertEqual(fake_requests2.post.call_count, 3)
+            self.assertIsNone(err_ctx2.exception.__cause__)
+            self.assertIsNone(err_ctx2.exception.__context__)
             combined2 = (
                 "\n".join(logs2.output) + "\n"
                 + str(err_ctx2.exception) + "\n"
@@ -176,7 +182,7 @@ class P0RegressionTests(unittest.TestCase):
     def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
-            lock_path = Path(str(state_path) + ".lock")
+            lock_path = Path(str(state_path) + ".flock")
             # Leftover unowned lockfile from a dead/crashed process (0s old) must NOT block under flock
             lock_path.write_text("", encoding="utf-8")
 
@@ -219,8 +225,6 @@ class P0RegressionTests(unittest.TestCase):
 
     def test_p0_6_board_mirror_handles_mixed_missing_and_iso_done_dates_and_nonzero_exit(self):
         script = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
-        if not script.exists():
-            self.skipTest("scripts/survivor_board_mirror.py is not packaged in minimal release archive")
         tasks = [
             {"id": "T-1", "status": "done", "title": "Undated legacy task"},
             {"id": "T-2", "status": "done", "title": "Dated task", "completed_at": "2026-11-29T10:00:00Z"},
