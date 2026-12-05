@@ -101,10 +101,25 @@ jobs:
               cand = parity.source_bundle(repo, parity.CANDIDATE_MODULES)
               rb = parity.source_bundle(deployed, parity.ROLLBACK_CORE_MODULES)
               rb_mods = tuple(m for m in parity.ROLLBACK_MODULES if f"app/{m}.py" in rb)
+              cand_payload = parity.export_files(cand, parity.CANDIDATE_MODULES, tests=True)
               cand_zip = root / "candidate-source.zip"
               rb_zip = root / "rollback-source.zip"
-              parity.write_bundle(cand_zip, "candidate", parity.export_files(cand, parity.CANDIDATE_MODULES, tests=True))
+              parity.write_bundle(cand_zip, "candidate", cand_payload)
               parity.write_bundle(rb_zip, "rollback", parity.export_files(rb, rb_mods))
+
+              # Enforce parity drift + source_review gate against deployed baseline a136f62
+              import source_review
+              drift = parity.compare(cand, rb)
+              sr = source_review.review_sources(cand, rb, cand_payload)
+              parity.apply_source_review(drift, sr)
+              unreviewed = [k for k, v in drift.items() if v["classification"] == "unreviewed"]
+              bad_ledger = [k for k, v in sr["modules"].items() if not v["matches_ledger"]]
+              print("=== SOURCE DRIFT & PROVENANCE GATE ===")
+              for k in sorted(sr["modules"]):
+                  row = drift[k]
+                  print(f"  {k}: change={row['change']} class={row['classification']} matches_ledger={sr['modules'][k]['matches_ledger']} pending={len(row.get('unreviewed_scopes', []))}")
+              assert not unreviewed, f"Unreviewed source drift: {unreviewed}"
+              assert not bad_ledger, f"Ledger pair mismatch: {bad_ledger}"
 
               report = {}
               parity.exercise(cand_zip, rb_zip, report)
