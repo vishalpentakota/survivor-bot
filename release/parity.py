@@ -151,7 +151,7 @@ def apply_source_review(drift, review):
         pending = [scope for scope, row in inventory.items()
                    if row["classification"] == "unreviewed"]
         drift[name]["unreviewed_scopes"] = pending
-        if not module["matches_ledger"] and drift[name]["change"] == "modified":
+        if not module["matches_ledger"] and drift[name]["change"] in ("modified", "added"):
             drift[name].update(classification="unreviewed",
                                reason="Module source pair differs from the pinned ledger")
         elif pending:
@@ -162,7 +162,7 @@ def apply_source_review(drift, review):
                 raise ValueError(f"Retired module included in a supported archive: {name}")
             drift[name].update(classification="retired_excluded",
                                reason="Retired legacy simulator outside both archive allowlists")
-        elif drift[name]["change"] == "modified":
+        elif drift[name]["change"] in ("modified", "added"):
             drift[name].update(classification="intentional",
                                reason="Every changed scope has pinned provenance and QA")
 

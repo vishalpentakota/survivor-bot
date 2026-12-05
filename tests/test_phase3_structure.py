@@ -143,8 +143,9 @@ class Phase3StructureTests(unittest.TestCase):
         result = source_review.review_module("survivor_engine", lf_src, crlf_src, review, {}, {})
         self.assertTrue(result["matches_ledger"])
 
-        # risk_manager was deleted and must not be in source_review.MODULES
+        # source_review.MODULES covers all 10 active runtime modules (and excludes deleted risk_manager)
         self.assertNotIn("risk_manager", source_review.MODULES)
+        self.assertEqual(set(source_review.MODULES), active_stems)
         active = {f"app/{m}.py": b"x = 1\n" for m in parity.CANDIDATE_MODULES}
         rb_no_rm = {f"app/{m}.py": b"x = 1\n" for m in parity.ROLLBACK_MODULES}
         drift = parity.compare(active, rb_no_rm)

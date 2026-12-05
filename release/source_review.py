@@ -10,7 +10,11 @@ import re
 
 
 REVIEW_PATH = Path(__file__).with_name("source-provenance.json")
-MODULES = ("cloud_guard", "cloud_probe", "dhan_broker", "survivor_engine")
+MODULES = (
+    "cloud_guard", "cloud_probe", "dhan_broker", "entry_protection",
+    "eod_ownership", "exit_accounting", "market_preflight",
+    "strategy_signals", "survivor_engine", "verified_exit",
+)
 
 
 def normalized(raw):
@@ -89,8 +93,14 @@ def covered(references, catalog, payload):
 
 def review_module(module, before, after, review, qa_catalog, payload):
     """The committed ledger grants approval only for the pinned source and QA."""
-    old, new = inventory(before), inventory(after)
-    pair = {"deployed": digest(normalized(before)), "candidate": digest(normalized(after))}
+    old = inventory(before) if before is not None else {}
+    new = inventory(after) if after is not None else {}
+    old_norm = normalized(before) if before is not None else None
+    new_norm = normalized(after) if after is not None else None
+    pair = {
+        "deployed": digest(old_norm) if old_norm is not None else None,
+        "candidate": digest(new_norm) if new_norm is not None else None,
+    }
     pinned = pair == review.get("source_sha256")
     retired = module == "risk_manager"
     rows = {}
@@ -125,16 +135,17 @@ def review_module(module, before, after, review, qa_catalog, payload):
             row["reason"] = "Pinned QA assertions missing from the exported test source"
         else:
             row["reason"] = entry["reason"]
+    old_lines = old_norm.decode("utf-8").splitlines(keepends=True) if old_norm is not None else []
+    new_lines = new_norm.decode("utf-8").splitlines(keepends=True) if new_norm is not None else []
     return {
         "source_sha256": pair,
         "matches_ledger": pinned,
-        "normalized_sha256": {"deployed": digest(normalized(before)),
-                              "candidate": digest(normalized(after))},
+        "normalized_sha256": pair,
         "lifecycle": "retired_excluded" if retired else "reviewed_for_parity",
         "inventory": rows,
         "normalized_diff": list(unified_diff(
-            normalized(before).decode("utf-8").splitlines(keepends=True),
-            normalized(after).decode("utf-8").splitlines(keepends=True),
+            old_lines,
+            new_lines,
             fromfile="deployed", tofile="candidate",
         )),
     }
@@ -146,7 +157,7 @@ def review_sources(candidate, baseline, payload):
     for module in MODULES:
         name = f"app/{module}.py"
         records[name] = review_module(
-            module, baseline[name], candidate[name], ledger["modules"].get(name, {}),
+            module, baseline.get(name), candidate[name], ledger["modules"].get(name, {}),
             ledger["qa"], payload,
         )
     return {
