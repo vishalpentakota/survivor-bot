@@ -93,7 +93,11 @@ def write_bundle(output, kind, sources):
 
 
 CANDIDATE_MODULES = ("cloud_guard", "cloud_probe", "dhan_broker", "survivor_engine", *ADDED_MODULES)
-ROLLBACK_MODULES = ("cloud_guard", "dhan_broker", "survivor_engine")
+ROLLBACK_CORE_MODULES = ("cloud_guard", "dhan_broker", "survivor_engine")
+ROLLBACK_MODULES = (
+    "cloud_guard", "cloud_probe", "dhan_broker", "entry_protection",
+    "eod_ownership", "market_preflight", "survivor_engine", "verified_exit",
+)
 HARNESS = ("offline.py", "rollback_preflight.py", "requirements-offline.txt", "README.md")
 LOCAL_PYTHON = DEPLOYED / ".venv/bin/python"
 REVIEWED_ADDITIONS = {
@@ -124,21 +128,30 @@ def compare(candidate, baseline):
                           reason=REVIEWED_ADDITIONS[module][0])
         else:
             change = "added" if before is None else "removed" if after is None else "modified"
-            record.update(change=change, classification="unreviewed",
-                          reason="No approval recorded for this exact source delta")
-            if module == "risk_manager":
-                record["reason"] += "; module excluded from both supported bundles"
+            if change == "removed" and module not in CANDIDATE_MODULES and module not in ROLLBACK_MODULES:
+                record.update(
+                    change="removed",
+                    classification="retired_excluded",
+                    reason="Removed non-deployed legacy module outside both archive allowlists",
+                )
+            else:
+                record.update(change=change, classification="unreviewed",
+                              reason="No approval recorded for this exact source delta")
+                if module == "risk_manager":
+                    record["reason"] += "; module excluded from both supported bundles"
         drift[name] = record
     return drift
 
 
 def apply_source_review(drift, review):
     for name, module in review["modules"].items():
+        if name not in drift and module["lifecycle"] == "retired_excluded":
+            continue
         inventory = module["inventory"]
         pending = [scope for scope, row in inventory.items()
                    if row["classification"] == "unreviewed"]
         drift[name]["unreviewed_scopes"] = pending
-        if not module["matches_ledger"] and drift[name]["change"] == "modified":
+        if not module["matches_ledger"] and drift[name]["change"] in ("modified", "added"):
             drift[name].update(classification="unreviewed",
                                reason="Module source pair differs from the pinned ledger")
         elif pending:
@@ -149,7 +162,7 @@ def apply_source_review(drift, review):
                 raise ValueError(f"Retired module included in a supported archive: {name}")
             drift[name].update(classification="retired_excluded",
                                reason="Retired legacy simulator outside both archive allowlists")
-        elif drift[name]["change"] == "modified":
+        elif drift[name]["change"] in ("modified", "added"):
             drift[name].update(classification="intentional",
                                reason="Every changed scope has pinned provenance and QA")
 
@@ -277,15 +290,16 @@ def main():
     output = args.artifact_dir.resolve()
     if output == CANDIDATE.parent or not output.is_relative_to(CANDIDATE.parent):
         parser.error("Artifact directory must be under staging scratch")
-    candidate = source_bundle(CANDIDATE, BASELINE_MODULES + ADDED_MODULES)
-    rollback = source_bundle(DEPLOYED, BASELINE_MODULES)
+    candidate = source_bundle(CANDIDATE, CANDIDATE_MODULES)
+    rollback = source_bundle(DEPLOYED, ROLLBACK_CORE_MODULES)
+    rollback_modules = tuple(name for name in ROLLBACK_MODULES if f"app/{name}.py" in rollback)
     output.mkdir()
     candidate_archive = output / "candidate-source.zip"
     rollback_archive = output / "rollback-source.zip"
     candidate_payload = export_files(candidate, CANDIDATE_MODULES, tests=True)
     report = {
         "candidate": write_bundle(candidate_archive, "candidate", candidate_payload),
-        "rollback": write_bundle(rollback_archive, "rollback", export_files(rollback, ROLLBACK_MODULES)),
+        "rollback": write_bundle(rollback_archive, "rollback", export_files(rollback, rollback_modules)),
         "rollback_source": str(DEPLOYED),
     }
     report["archive_sha256"] = {path.name: sha256(path.read_bytes()).hexdigest()

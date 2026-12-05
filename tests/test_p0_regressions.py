@@ -82,6 +82,97 @@ class P0RegressionTests(unittest.TestCase):
                 self.assertEqual(fake_requests.post.call_count, 2)
                 self.assertEqual(sleeps, [15])
 
+    def test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions(self):
+        import traceback
+
+        secret_pin = "SECRETPIN"
+        secret_totp = "SECRETTOTP"
+        secret_seed = "JBSWY3DPEHPK3PXP"
+        leaking_exc = ConnectionError(
+            f"Max retries exceeded with url: /app/generateAccessToken"
+            f"?dhanClientId=cid&pin={secret_pin}&totp={secret_totp}"
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "token.json"
+            fake_requests = SimpleNamespace(post=MagicMock(side_effect=leaking_exc))
+            fake_pyotp = SimpleNamespace(TOTP=lambda seed: SimpleNamespace(now=lambda: secret_totp))
+
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+                  patch.dict(sys.modules, {"requests": fake_requests, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
+                  patch.object(dhan_broker.time, "sleep"),
+                  self.assertLogs("dhan_broker", level="WARNING") as logs):
+                tm = dhan_broker.DhanTokenManager(
+                    client_id="cid", pin=secret_pin, totp=secret_seed,
+                    policy=RolePolicy(renew_token=True),
+                )
+                with self.assertRaises(Exception) as err_ctx:
+                    tm.get_token()
+
+            exc = err_ctx.exception
+            self.assertIsNone(exc.__cause__)
+            self.assertIsNone(exc.__context__)
+            formatted_tb = "".join(traceback.format_exception(exc))
+            combined = "\n".join(logs.output) + "\n" + str(exc) + "\n" + formatted_tb
+            for forbidden in (secret_pin, secret_totp, secret_seed, "pin=", "totp=", "generateAccessToken?"):
+                self.assertNotIn(forbidden, combined, f"Leaked credential fragment {forbidden!r}: {combined}")
+            self.assertEqual(str(exc), "Token renewal failed after 3 attempts: ConnectionError")
+
+            # Non-JSON HTML/text response echoing credentials must also be redacted
+            echo_html = SimpleNamespace(
+                status_code=502,
+                text=f"<html>Error on /app/generateAccessToken?pin={secret_pin}&totp={secret_totp}</html>",
+                json=MagicMock(side_effect=ValueError("not json")),
+            )
+            fake_requests_html = SimpleNamespace(post=MagicMock(return_value=echo_html))
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+                  patch.dict(sys.modules, {"requests": fake_requests_html, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
+                  patch.object(dhan_broker.time, "sleep"),
+                  self.assertLogs("dhan_broker", level="WARNING") as logs_html):
+                tm_html = dhan_broker.DhanTokenManager(
+                    client_id="cid", pin=secret_pin, totp=secret_seed,
+                    policy=RolePolicy(renew_token=True),
+                )
+                with self.assertRaises(Exception) as err_html:
+                    tm_html.get_token()
+            self.assertIsNone(err_html.exception.__cause__)
+            self.assertIsNone(err_html.exception.__context__)
+            combined_html = (
+                "\n".join(logs_html.output) + "\n"
+                + str(err_html.exception) + "\n"
+                + "".join(traceback.format_exception(err_html.exception))
+            )
+            for forbidden in (secret_pin, secret_totp, "pin=", "totp="):
+                self.assertNotIn(forbidden, combined_html, f"Leaked credential in HTML snippet {forbidden!r}: {combined_html}")
+
+            # Error JSON echoing credentials must also be redacted
+            echo_resp = SimpleNamespace(
+                status_code=401,
+                text="",
+                json=lambda: {"message": f"Denied for https://auth.dhan.co/app/generateAccessToken?pin={secret_pin}&totp={secret_totp}"},
+            )
+            fake_requests2 = SimpleNamespace(post=MagicMock(return_value=echo_resp))
+            with (patch.object(dhan_broker, "TOKEN_STATE_FILE", str(state_path)),
+                  patch.dict(sys.modules, {"requests": fake_requests2, "pyotp": fake_pyotp}),
+                  patch.object(dhan_broker.time, "time", return_value=10.0),
+                  patch.object(dhan_broker.time, "sleep"),
+                  self.assertLogs("dhan_broker", level="WARNING") as logs2):
+                tm2 = dhan_broker.DhanTokenManager(
+                    client_id="cid", pin=secret_pin, totp=secret_seed,
+                    policy=RolePolicy(renew_token=True),
+                )
+                with self.assertRaises(Exception) as err_ctx2:
+                    tm2.get_token()
+            combined2 = (
+                "\n".join(logs2.output) + "\n"
+                + str(err_ctx2.exception) + "\n"
+                + "".join(traceback.format_exception(err_ctx2.exception))
+            )
+            for forbidden in (secret_pin, secret_totp, "pin=", "totp="):
+                self.assertNotIn(forbidden, combined2, f"Leaked credential in JSON error {forbidden!r}: {combined2}")
+
     def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
@@ -128,6 +219,8 @@ class P0RegressionTests(unittest.TestCase):
 
     def test_p0_6_board_mirror_handles_mixed_missing_and_iso_done_dates_and_nonzero_exit(self):
         script = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
+        if not script.exists():
+            self.skipTest("scripts/survivor_board_mirror.py is not packaged in minimal release archive")
         tasks = [
             {"id": "T-1", "status": "done", "title": "Undated legacy task"},
             {"id": "T-2", "status": "done", "title": "Dated task", "completed_at": "2026-11-29T10:00:00Z"},

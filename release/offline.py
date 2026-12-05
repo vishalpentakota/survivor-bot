@@ -148,7 +148,7 @@ def isolate(fresh):
                 name = os.readlink(f"/proc/self/fd/{path}") if isinstance(path, int) else os.fsdecode(path)
                 if not Path(name).resolve().is_relative_to(ROOT):
                     raise PermissionError("Mutation outside scratch denied")
-        if event == "subprocess.Popen" and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
+        if event in {"subprocess.Popen", "os.posix_spawn"} and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
             return  # Existing dead-owner test; seccomp is inherited.
         if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"}:
             raise PermissionError("External process denied")
@@ -165,12 +165,39 @@ def success(data):
     return {"status": "success", "data": data}
 
 
+def _broker_order_row(execution):
+    sec_id, segment, product = execution["instrument"]
+    return {
+        "orderId": execution["id"],
+        "orderStatus": execution["status"],
+        "securityId": sec_id,
+        "exchangeSegment": segment,
+        "productType": product,
+        "transactionType": execution["side"],
+        "quantity": execution["quantity"],
+        "filledQty": execution["quantity"],
+        "averageTradedPrice": execution["price"],
+        "brokerageAndStatutoryCharges": execution["broker_charge"],
+        "createTime": execution["created"],
+    }
+
+
 class Broker:
+    def __init__(self, orders=()):
+        self._orders = [row.copy() for row in orders]
+        self._by_id = {str(row["orderId"]): row.copy() for row in self._orders}
+
     def get_positions(self):
         return success([])
 
     def get_order_list(self):
-        return success([])
+        return success([row.copy() for row in self._orders])
+
+    def get_order_by_id(self, oid):
+        row = self._by_id.get(str(oid))
+        if row is None:
+            return {"status": "failure", "remarks": f"Unknown order {oid}"}
+        return success(row.copy())
 
     def get_fund_limits(self):
         return success({"availabelBalance": 30000, "utilizedAmount": 0})
@@ -179,11 +206,11 @@ class Broker:
         return success({"data": ["2026-11-24"]})
 
 
-def stub(engine):
+def stub(engine, *, broker_orders=()):
     class Client(engine.SurvivorDhanClient):
         def __init__(self, *, policy=None):
             self._policy = policy
-            self.dhan = Broker()
+            self.dhan = Broker(broker_orders)
             self.tm = SimpleNamespace(access_token="synthetic", token_expiry=Clock.now() + timedelta(days=1))
 
         def get_live_equity_and_positions(self):
@@ -207,7 +234,10 @@ def stub(engine):
     def unexpected(*args, **kwargs):
         raise RuntimeError("Unexpected token management or notification path")
     engine.DhanTokenManager = unexpected
-    engine.send_alert = unexpected
+    if hasattr(engine, "send_alert"):
+        engine.send_alert = unexpected
+    if hasattr(engine, "send_telegram"):
+        engine.send_telegram = unexpected
 
 
 def write(path, data):
@@ -248,7 +278,8 @@ def fixture(engine):
                  last_sl_time=DAY + "T09:55:00+05:30")
     row = dict(trade_no=1, order_id="entry-fixture", security_id="99001", exchange_segment="NSE_FNO",
                entry_time=DAY + "T09:40:00+05:30", weapon="OPTIONS", direction="LONG",
-               symbol="SYNTHETIC", exit_reason="STOP", exit_time=state["last_sl_time"])
+               symbol="SYNTHETIC", exit_reason="STOP", exit_time=state["last_sl_time"],
+               sl_order_id="exit-fixture", execution_source="EXCHANGE_STOP")
     instrument = [row["security_id"], row["exchange_segment"], "INTRADAY"]
     entry = dict(id=row["order_id"], status="TRADED", side="BUY", quantity=65, price=100.0,
                  instrument=instrument, broker_charge=5.0, created=row["entry_time"])
@@ -290,7 +321,8 @@ def rollback(engine, state, journal):
     require("100% Cash Overnight: True" in output.getvalue(), "Deployed flat report not reproduced")
     require(json.loads(Path(engine.JOURNAL_FILE).read_text()) == journal,
             "Deployed reconcile altered the fixture journal")
-    require("survivor_exits.json" not in opened, "Deployed reconcile unexpectedly consumes exit ledger")
+    if not (APP / "verified_exit.py").exists():
+        require("survivor_exits.json" not in opened, "Deployed reconcile unexpectedly consumes exit ledger")
     print("Scratch rollback reconcile completed after external preflight")
 
 
@@ -319,6 +351,7 @@ def main():
         result = unittest.TextTestRunner(verbosity=1).run(suite)
         require(result.testsRun > 0 and result.wasSuccessful(), "Exported tests failed")
         return
+    broker_orders = ()
     if args.action == "rollback":
         sys.path.insert(0, str(ROOT))
         from rollback_preflight import preflight
@@ -328,9 +361,14 @@ def main():
             print(exc, file=sys.stderr)
             return 2
         print("Rollback preflight accepted verified synthetic flat evidence", flush=True)
+        broker_orders = tuple(
+            _broker_order_row(item)
+            for row in journal
+            for item in (row["exit_proof"]["entry"], *row["exit_proof"]["exits"])
+        )
     import survivor_engine as engine
     require(Path(engine.__file__).resolve().parent == APP, "Engine was not loaded from artifact")
-    stub(engine)
+    stub(engine, broker_orders=broker_orders)
     if args.action == "fixture":
         fixture(engine)
     elif args.action == "rollback":

@@ -1,9 +1,12 @@
 """Regression & verification tests for Phase 2 (P1.1-P1.5) performance optimizations."""
 
 from datetime import datetime, timedelta
+import ast
+import importlib.util
 import json
+import logging
+import logging.handlers
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,19 +26,43 @@ import verified_exit
 
 class Phase2OptimizationTests(unittest.TestCase):
     def test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import(self):
-        code = (
-            f"import sys; sys.path.insert(0, {str(APP_DIR)!r}); "
-            "import survivor_engine as se; "
-            "assert 'pandas' not in sys.modules, 'pandas loaded eagerly'; "
-            "assert 'numpy' not in sys.modules, 'numpy loaded eagerly'; "
-            "assert se.DEATH_FLOOR == 3300.0; "
-            "pd_mod = se.pd; "
-            "assert 'pandas' in sys.modules and pd_mod is sys.modules['pandas']; "
-            "print('OK')"
-        )
-        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
-        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
-        self.assertEqual(proc.stdout.strip(), "OK")
+        # 1. Static check: neither survivor_engine.py nor strategy_signals.py imports pandas/numpy at module scope
+        for rel in ("survivor_engine.py", "strategy_signals.py"):
+            tree = ast.parse((APP_DIR / rel).read_text(encoding="utf-8"))
+            for node in tree.body:
+                if isinstance(node, ast.Import):
+                    names = {alias.name.split(".")[0] for alias in node.names}
+                    self.assertTrue(names.isdisjoint({"pandas", "numpy"}), f"Eager import in {rel}: {names}")
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    self.assertNotIn(node.module.split(".")[0], {"pandas", "numpy"}, f"Eager from-import in {rel}")
+
+        # 2. In-process isolated import (no subprocess — works under offline.py sandbox audit hook):
+        #    forbid importing pandas/numpy during module execution, then verify lazy PEP 562 access loads pandas.
+        class _BlockDataLibs:
+            def find_spec(self, fullname, path, target=None):
+                if fullname.split(".")[0] in {"pandas", "numpy"}:
+                    raise ImportError(f"Blocked eager import of {fullname}")
+                return None
+
+        saved_mods = {k: sys.modules[k] for k in list(sys.modules) if k.split(".")[0] in {"pandas", "numpy"}}
+        blocker = _BlockDataLibs()
+        try:
+            for k in saved_mods:
+                sys.modules.pop(k, None)
+            sys.meta_path.insert(0, blocker)
+            spec = importlib.util.spec_from_file_location("_isolated_se_lazy", APP_DIR / "survivor_engine.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self.assertNotIn("pandas", sys.modules)
+            self.assertNotIn("numpy", sys.modules)
+            self.assertEqual(mod.DEATH_FLOOR, 3300.0)
+        finally:
+            if blocker in sys.meta_path:
+                sys.meta_path.remove(blocker)
+            sys.modules.update(saved_mods)
+
+        pd_mod = mod.pd
+        self.assertIs(pd_mod, sys.modules["pandas"])
 
     def test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -386,26 +413,39 @@ class Phase2OptimizationTests(unittest.TestCase):
         self.assertEqual(save_times2, [15.0, 75.0])
 
     def test_logging_setup_deferred_out_of_import_time(self):
+        # In-process isolated load (works inside offline.py sandbox where subprocess.Popen is denied)
         with tempfile.TemporaryDirectory() as tmp:
             log_path = Path(tmp) / "survivor_engine.log"
-            code = (
-                f"import logging, logging.handlers, pathlib, sys; "
-                f"sys.path.insert(0, {str(APP_DIR)!r}); "
-                "import survivor_engine as se; "
-                "assert not logging.getLogger().handlers, f'unexpected import-time handlers: {logging.getLogger().handlers}'; "
-                f"se.LOG_FILE = {str(log_path)!r}; "
-                f"assert not pathlib.Path({str(log_path)!r}).exists(); "
-                "se._configure_logging(); "
-                "handlers = logging.getLogger().handlers; "
-                "assert any(isinstance(h, logging.handlers.RotatingFileHandler) for h in handlers), handlers; "
-                "se.logger.info('startup ok'); "
-                "logging.shutdown(); "
-                f"assert pathlib.Path({str(log_path)!r}).exists(); "
-                "print('OK')"
-            )
-            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
-            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
-            self.assertEqual(proc.stdout.strip(), "OK")
+            with (patch.object(logging, "basicConfig") as basic_mock,
+                  patch.object(logging.handlers, "RotatingFileHandler") as rotating_mock):
+                spec = importlib.util.spec_from_file_location("_isolated_se_log", APP_DIR / "survivor_engine.py")
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                basic_mock.assert_not_called()
+                rotating_mock.assert_not_called()
+            self.assertFalse(log_path.exists())
+
+            root = logging.getLogger()
+            saved_handlers = list(root.handlers)
+            saved_level = root.level
+            try:
+                for h in saved_handlers:
+                    root.removeHandler(h)
+                mod.LOG_FILE = str(log_path)
+                mod._configure_logging()
+                attached = list(root.handlers)
+                self.assertTrue(any(isinstance(h, logging.handlers.RotatingFileHandler) for h in attached), attached)
+                mod.logger.info("startup ok")
+                for h in attached:
+                    root.removeHandler(h)
+                    h.close()
+                self.assertTrue(log_path.exists())
+            finally:
+                for h in list(root.handlers):
+                    root.removeHandler(h)
+                for h in saved_handlers:
+                    root.addHandler(h)
+                root.setLevel(saved_level)
 
 
 if __name__ == "__main__":
