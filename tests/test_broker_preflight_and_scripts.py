@@ -93,7 +93,7 @@ class DhanTokenManagerBaselineTests(unittest.TestCase):
             # Stable-inode flock must be released on failure (immediately re-acquirable)
             import os as _os
             from verified_exit import _flock_exclusive
-            probe_fd = _os.open(str(state_path) + ".lock", _os.O_CREAT | _os.O_RDWR, 0o600)
+            probe_fd = _os.open(str(state_path) + ".flock", _os.O_CREAT | _os.O_RDWR, 0o600)
             try:
                 _flock_exclusive(probe_fd, nonblocking=True)
             finally:
@@ -116,7 +116,7 @@ class DhanTokenManagerBaselineTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
-            lock_path = Path(str(state_path) + ".lock")
+            lock_path = Path(str(state_path) + ".flock")
             holder_fd = _os.open(str(lock_path), _os.O_CREAT | _os.O_RDWR, 0o600)
             try:
                 _flock_exclusive(holder_fd, nonblocking=True)

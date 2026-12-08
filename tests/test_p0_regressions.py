@@ -176,7 +176,7 @@ class P0RegressionTests(unittest.TestCase):
     def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
-            lock_path = Path(str(state_path) + ".lock")
+            lock_path = Path(str(state_path) + ".flock")
             # Leftover unowned lockfile from a dead/crashed process (0s old) must NOT block under flock
             lock_path.write_text("", encoding="utf-8")
 
