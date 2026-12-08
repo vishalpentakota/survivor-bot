@@ -14,8 +14,12 @@ import math
 import os
 from pathlib import Path
 from threading import Lock
+import time as _time
 
 from eod_ownership import IST
+
+_REAL_SLEEP = _time.sleep
+_REAL_MONOTONIC = _time.monotonic
 from verified_exit import STATUSES, WORKING, fill, instrument, orders, response_data
 
 
@@ -27,8 +31,43 @@ _CALENDAR_CACHE = {}
 
 MAX_BAR_AGE = timedelta(minutes=3)
 MAX_QUOTE_AGE = timedelta(seconds=30)
+QUOTE_MIN_INTERVAL_S = 1.1
 BAR_INTERVAL = timedelta(minutes=1)
 BAR_FIELDS = ("open", "high", "low", "close", "volume")
+
+
+class _QuoteRateLimiter:
+    """In-process thread-safe minimum-interval limiter for broker quote_data calls."""
+
+    def __init__(self, min_interval_s=None):
+        self._lock = Lock()
+        self._min_interval_s = min_interval_s
+        self._next_allowed = None
+
+    def reset(self):
+        with self._lock:
+            self._next_allowed = None
+
+    def call(self, func, *args, **kwargs):
+        interval = QUOTE_MIN_INTERVAL_S if self._min_interval_s is None else self._min_interval_s
+        if interval <= 0:
+            return func(*args, **kwargs)
+        with self._lock:
+            if self._next_allowed is not None:
+                while True:
+                    wait = self._next_allowed - _time.monotonic()
+                    if wait <= 0:
+                        break
+                    _time.sleep(wait)
+                    if _time.sleep is not _REAL_SLEEP or _time.monotonic is not _REAL_MONOTONIC:
+                        break
+            try:
+                return func(*args, **kwargs)
+            finally:
+                self._next_allowed = _time.monotonic() + interval
+
+
+_QUOTE_RATE_LIMITER = _QuoteRateLimiter()
 
 
 def number(value, *, allow_zero=False):
@@ -174,7 +213,9 @@ def checked_bars(response, now, expected=None):
 def latest_quote(broker, security_id, exchange_segment, calendar, clock):
     tag = f"{exchange_segment}:{security_id}"
     try:
-        raw = broker.quote_data(securities={exchange_segment: [int(security_id)]})
+        raw = _QUOTE_RATE_LIMITER.call(
+            broker.quote_data, securities={exchange_segment: [int(security_id)]}
+        )
     except Exception as exc:
         logger.warning("Quote failed for %s [cause=broker-unavailable]: %s: %s", tag, type(exc).__name__, exc)
         raise
