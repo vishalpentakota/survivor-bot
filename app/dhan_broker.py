@@ -5,7 +5,6 @@ order placement, position management, and market data.
 """
 
 import os
-import re
 import json
 import time
 import logging
@@ -35,21 +34,6 @@ def _now_matching(reference: datetime) -> datetime:
     if reference is not None and reference.tzinfo is not None:
         return datetime.now(reference.tzinfo)
     return datetime.now()
-
-
-def _sanitize_auth_text(text: str, *secrets: str) -> str:
-    """Strip query strings, credential params, and literal secrets before logging/raising."""
-    cleaned = str(text or "").replace("\r", " ").replace("\n", " ")
-    cleaned = re.sub(r"\?[^\s\"'<>]*", "?<redacted>", cleaned)
-    cleaned = re.sub(
-        r"(?i)\b(pin|totp|access_?token|app_?secret)\s*([=:])\s*[^\s&,\"'}\]<>]+",
-        r"\1\2<redacted>",
-        cleaned,
-    )
-    for secret in secrets:
-        if secret:
-            cleaned = cleaned.replace(str(secret), "<redacted>")
-    return cleaned[:160]
 
 
 class CachedTokenUnavailable(RuntimeError):
@@ -83,22 +67,39 @@ class DhanTokenManager:
         return self._policy.renew_token
 
     def _load_state(self):
-        """Load cached token if still valid."""
+        """Load cached token if well-formed and still valid; normalize expiry to naive local time."""
         self.access_token = None
         self.token_expiry = None
-        if os.path.exists(TOKEN_STATE_FILE):
-            try:
-                with open(TOKEN_STATE_FILE, 'r') as f:
-                    state = json.load(f)
-                # Support both camelCase (Dhan API) and snake_case (our format)
-                self.access_token = state.get("access_token") or state.get("accessToken")
-                self.token_expiry = datetime.fromisoformat(state.get("expiry", "2000-01-01"))
-                renewal_margin = timedelta(hours=1) if self.allow_renewal else timedelta()
-                if _now_matching(self.token_expiry) >= self.token_expiry - renewal_margin:
-                    logger.info("Cached token is too close to expiry for this connection.")
-                    self.access_token = None
-            except (json.JSONDecodeError, ValueError, KeyError, TypeError):
+        if not os.path.exists(TOKEN_STATE_FILE):
+            return
+        try:
+            with open(TOKEN_STATE_FILE, 'r') as f:
+                state = json.load(f)
+            if not isinstance(state, dict):
+                return
+            # Support both snake_case (our format) and camelCase (Dhan API)
+            raw_token = state.get("access_token")
+            if raw_token is None or raw_token == "":
+                raw_token = state.get("accessToken")
+            if not isinstance(raw_token, str) or not raw_token.strip():
+                return
+            raw_expiry = state.get("expiry")
+            if not isinstance(raw_expiry, str) or not raw_expiry.strip():
+                return
+            expiry = datetime.fromisoformat(raw_expiry)
+            if expiry.tzinfo is not None:
+                # Keep token_expiry naive-local so callers like cmd_premarket can subtract datetime.now()
+                expiry = expiry.astimezone().replace(tzinfo=None)
+            self.token_expiry = expiry
+            renewal_margin = timedelta(hours=1) if self.allow_renewal else timedelta()
+            if _now_matching(expiry) >= expiry - renewal_margin:
+                logger.info("Cached token is too close to expiry for this connection.")
                 self.access_token = None
+                return
+            self.access_token = raw_token
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, KeyError, TypeError, OverflowError):
+            self.access_token = None
+            self.token_expiry = None
 
     def _save_state(self, *, replacement=None):
         """Durably persist token state to disk with fsync + atomic replace."""
@@ -109,9 +110,12 @@ class DhanTokenManager:
             "expiry": expiry.isoformat() if expiry else None,
         }
         directory = os.path.dirname(os.path.abspath(TOKEN_STATE_FILE))
-        with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as f:
-            temporary_path = f.name
-            try:
+        replaced = False
+        real_fd = False
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as f:
+                temporary_path = f.name
                 json.dump(state, f, indent=2)
                 f.flush()
                 fd = f.fileno()
@@ -120,13 +124,32 @@ class DhanTokenManager:
                     os.fsync(fd)
                     if os.name != "nt":
                         os.chmod(temporary_path, 0o600)
-                f.close()
-                os.replace(temporary_path, TOKEN_STATE_FILE)
-                if real_fd:
-                    _fsync_dir(directory)
-            finally:
-                if os.path.exists(temporary_path):
+            os.replace(temporary_path, TOKEN_STATE_FILE)
+            replaced = True
+        except Exception:
+            # A replacement token was already issued (invalidating the prior one on Dhan),
+            # so remove the stale cache on a best-effort basis and re-raise so the next process logs in.
+            if not replaced:
+                try:
+                    os.unlink(TOKEN_STATE_FILE)
+                except OSError:
+                    pass
+            raise
+        finally:
+            if not replaced and temporary_path:
+                try:
                     os.unlink(temporary_path)
+                except OSError:
+                    pass
+
+        if real_fd:
+            try:
+                _fsync_dir(directory)
+            except OSError as exc:
+                logger.warning(
+                    "Token cache saved, but directory fsync failed (%s); continuing with new token.",
+                    type(exc).__name__,
+                )
 
     def get_token(self) -> str:
         """
@@ -148,8 +171,8 @@ class DhanTokenManager:
 
     def _refresh_token(self, *, force: bool) -> str:
         self._require_renewal()
-        lock_file = TOKEN_STATE_FILE + ".lock"
-        # Stable-inode flock: kernel releases ownership automatically on close or SIGKILL.
+        lock_file = TOKEN_STATE_FILE + ".flock"
+        # Stable-inode flock (.flock avoids colliding with legacy O_EXCL .lock): kernel releases on close/SIGKILL.
         fd = os.open(lock_file, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             try:
@@ -209,43 +232,40 @@ class DhanTokenManager:
                     try:
                         token_data = response.json()
                     except ValueError:
-                        snippet = _sanitize_auth_text(
-                            (getattr(response, "text", "") or "")[:120],
-                            self.pin, self.totp, totp_code, self.app_secret,
-                        )
-                        last_err_msg = f"HTTP {response.status_code} non-JSON response" + (f" ({snippet})" if snippet else "")
+                        last_err_msg = f"HTTP {response.status_code} non-JSON response"
                         if attempt < 2:
-                            logger.warning("Token renewal attempt %d/3 %s; waiting 15s...", attempt + 1, last_err_msg)
+                            logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
                         continue
 
                     if not isinstance(token_data, dict):
                         last_err_msg = f"HTTP {response.status_code} unexpected payload type"
                         if attempt < 2:
-                            logger.warning("Token renewal attempt %d/3 %s; waiting 15s...", attempt + 1, last_err_msg)
+                            logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
                         continue
 
                     if response.status_code == 200:
                         access_token = token_data.get("accessToken") or token_data.get("access_token")
-                        if access_token:
+                        if isinstance(access_token, str) and access_token.strip():
                             expiry = datetime.now() + timedelta(hours=23)
-                            self._save_state(replacement=(access_token, expiry))
+                            try:
+                                self._save_state(replacement=(access_token, expiry))
+                            except Exception:
+                                self.access_token, self.token_expiry = None, None
+                                raise
                             self.access_token, self.token_expiry = access_token, expiry
                             logger.info(f"Token renewed successfully. Expires: {self.token_expiry}")
-                            logger.info(f"Account: {token_data.get('dhanClientName', 'N/A')} ({token_data.get('dhanClientId', 'N/A')})")
                             return self.access_token
                         else:
-                            raw_msg = token_data.get("message") or f"HTTP {response.status_code} missing access token"
-                            last_err_msg = _sanitize_auth_text(raw_msg, self.pin, self.totp, totp_code, self.app_secret)
+                            last_err_msg = f"HTTP {response.status_code} missing access token"
                             if attempt < 2:
-                                logger.warning("Token renewal attempt %d/3 returned no token (%s); waiting 15s...", attempt + 1, last_err_msg)
+                                logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                                 time.sleep(15)
                     else:
-                        raw_msg = token_data.get("message") or f"HTTP {response.status_code}"
-                        last_err_msg = _sanitize_auth_text(raw_msg, self.pin, self.totp, totp_code, self.app_secret)
+                        last_err_msg = f"HTTP {response.status_code}"
                         if attempt < 2:
-                            logger.warning("Token renewal attempt %d/3 HTTP %s (%s); waiting 15s...", attempt + 1, response.status_code, last_err_msg)
+                            logger.warning("Token renewal attempt %d/3 failed (%s); waiting 15s...", attempt + 1, last_err_msg)
                             time.sleep(15)
 
                 raise Exception(f"Token renewal failed after 3 attempts: {last_err_msg}") from None

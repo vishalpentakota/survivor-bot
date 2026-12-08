@@ -137,9 +137,9 @@ class GuardAndTokenState(unittest.TestCase):
               patch.object(module.tempfile, "NamedTemporaryFile", create_temp)):
             with self.assertRaisesRegex(OSError, "synthetic replace failure"):
                 manager.renew_token()
-            self.assertEqual(fs.unlink.call_args_list, [call("/mock/temp-token")])
+            self.assertEqual(fs.unlink.call_args_list, [call("/mock/token.json"), call("/mock/temp-token")])
             self.assertEqual(fs.close.call_args_list, [call(77)])
-            self.assertEqual((manager.get_token(), manager.token_expiry), ("fixture-cache", expiry))
+            self.assertEqual((manager.access_token, manager.token_expiry), (None, None))
             temporary.reset_mock()
             self.assertEqual(manager.renew_token(), "fixture-replacement")
         self.assertEqual(fs.close.call_args_list, [call(77), call(77)])
