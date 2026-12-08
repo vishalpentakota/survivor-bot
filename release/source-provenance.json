@@ -497,55 +497,89 @@
         "<module>": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596",
-            "deployed": "f39177518f8f9cf07aa2527f95a9d645e0f3257a4eb7007d776af27536d94dd2"
+            "candidate": "a038d6d6d52806ae24b849886a485598d8758ee5ea5bba1c5c2148e8c8b9bd36",
+            "deployed": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596"
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
           ]
         },
-        "cached_exchange_calendar": {
+        "_QuoteRateLimiter.__init__": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart",
+            "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Creates the in-process lock and timer; no files on disk. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Creates the in-process lock and timer; no files on disk. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "54d4c214502bbde1bfc247658b0bc29000d0c7e8d981fa1025b3038ef9d4d334",
+            "candidate": "c4ad7e7fc5fd3f2bb7e9a4725071fcd2169153d0fd6a8f37791f06aeee34a9da",
             "deployed": null
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
           ]
         },
-        "instant": {
+        "_QuoteRateLimiter.call": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart",
+            "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Waits until 1.1s after the previous quote finished, then makes one call; no retry and no cached price. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Waits until 1.1s after the previous quote finished, then makes one call; no retry and no cached price. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "12ab3c75107eac14b8000bc647e9f591a0e2ca0f664501238491fc20aea27a36",
-            "deployed": "ffd024b2da26d8d5124f95e964d8382650ffaa51ccf245f8c6b19ef99c4829b8"
+            "candidate": "8388b5cede6ed51ca08a2e485e0798cd343ff389d6bd4152f536a0b48ad04366",
+            "deployed": null
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
+          ]
+        },
+        "_QuoteRateLimiter.reset": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options"
+          ],
+          "rationale": "Clears the in-process timer; used by tests only. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Clears the in-process timer; used by tests only. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "sha256": {
+            "candidate": "fefeaa59699547702fb807802573a243207bac67179ca836aea178594751ba72",
+            "deployed": null
+          },
+          "sources": [
+            "quote_limiter_signoff"
+          ]
+        },
+        "latest_quote": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit",
+            "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit",
+            "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+          ],
+          "rationale": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "sha256": {
+            "candidate": "079303d732ee95b7d15a0590a131c24c5b4ef809ed27f8ce8b236a01ad30efaa",
+            "deployed": "70704c038c845f70b3446afcf0084010e50d6a4f4dce7e0d974bdc92fb43ecec"
+          },
+          "sources": [
+            "quote_limiter_signoff"
           ]
         }
       },
       "source_sha256": {
-        "candidate": "ef46f4126d4dcb7967caf63d8fead76915ce43c055a6668d1d5430bd3db278ff",
-        "deployed": "82b990c4d264fd6d6e8389300fa4dfa626e735fa31543e6e2701f164642d75f5"
+        "candidate": "9ab4f7e9162cd5185031a3c87e6e726b81f001dce820465b9488f21b774635e9",
+        "deployed": "ef46f4126d4dcb7967caf63d8fead76915ce43c055a6668d1d5430bd3db278ff"
       }
     },
     "app/strategy_signals.py": {
@@ -2414,6 +2448,42 @@
       "sha256": "5b9bd59bb9767204627b30161906c21d886133e879c4c12bd538dec89eb02ed1",
       "test": "test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
     },
+    "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart": {
+      "assertion": "Verifies concurrent latest_quote callers across threads are serialized >=1.05s apart with zero rate-limit refusals.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_concurrent_callers_are_serialized_at_least_1_1s_apart"
+    },
+    "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created": {
+      "assertion": "Verifies armed quote limiter does not delay emergency flatten or create any lock/state files on disk.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
+    },
+    "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options": {
+      "assertion": "Reproduces the 2026-12-08 Hermes repeat-quote entry preflight denial before fix and verifies real equity/option entries send one order after fix.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options"
+    },
+    "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit": {
+      "assertion": "Verifies limit-price entry chasing succeeds under a <1.0s broker quote rate limit.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_limit_price_chasing_succeeds_under_1s_broker_quote_limit"
+    },
+    "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry": {
+      "assertion": "Verifies refused or >30s stale quotes still block entry without cached quote reuse or retries.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+    },
+    "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit": {
+      "assertion": "Verifies live stop-trailing ratchets resting SL orders under a <1.0s broker quote rate limit.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_stop_trailing_ratchets_under_1s_broker_quote_limit"
+    },
     "test_reconcile.test_late_position_failure_keeps_exact_replay_fenced": {
       "assertion": "Verifies exit_accounting proof reconciliation and replay fencing.",
       "path": "tests/test_reconcile.py",
@@ -2496,6 +2566,14 @@
       "candidate_commit": "97137e1",
       "evidence": "Hermes \u00a70 baseline confirmed matching a136f62; repo owner explicitly approved all 8 modified/added modules (dhan_broker, survivor_engine including \u00a73.2-B trading-behaviour changes, entry_protection, eod_ownership, market_preflight, verified_exit, strategy_signals, exit_accounting) per source_review_packet_97137e1.md. Python 3.14 CI + offline.py gate green at run 47413973827.",
       "packet": "source_review_packet_97137e1.md"
+    },
+    "quote_limiter_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-08",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "c501558",
+      "evidence": "Repo owner approved all 5 changed scopes in app/market_preflight.py per source_review_packet_c501558.md (PR #46). Deployment condition: code approval only; do not deploy armed until scheduler fault (t_cfa52f3e) is fixed and missed-tick alert works.",
+      "packet": "source_review_packet_c501558.md"
     },
     "token_hardening_signoff": {
       "approved_by": "repo owner",
