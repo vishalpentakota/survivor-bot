@@ -19,447 +19,102 @@
         "<module>": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Unused re import removed with _sanitize_auth_text; no other module-level change. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Unused re import removed with _sanitize_auth_text; no other module-level change. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "460811044995a08f0a3a48538fc966eafaa827005eac0723623f23964ef111c7",
-            "deployed": "da2bc6fe9704beac3ddc34adb8a91f8b8e270e71740cf04ec381131f1fabd4c3"
+            "candidate": "895869c6d6d67531c9034c31920fb7f815ad5f75b2b7f90e705c6a3f0efc4411",
+            "deployed": "460811044995a08f0a3a48538fc966eafaa827005eac0723623f23964ef111c7"
           },
           "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.__init__": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "5175e8de773526cd70c23a48bd00133ab0dd63f86051bbc87ff5dd2c0838d452"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker._ensure_connected": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "abdac972a6afb5163edebf147e98a9176afe6d2946eb1261025b4206ceacc5de"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker._rate_limit_check": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "aaf563d619a32cd83c6cbecc6d48a05aef6871826585b554319d1ebd63e330e6"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.cancel_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "3342502d68bab97966cbb03f0ec4c19f085750c9a7678fc7427ece0ea5880884"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.dhan": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "e80ffc1c4a83576c291c062992755a8eabd40d21301a55115571f3651df51a33"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_fund_limits": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "28cf6d3f6d0fa11b8645acc6c5bd415fca2e951bbf8734db462f61bcef7ebcb6"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_historical_data": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "0ea2c531d0fb25a5446e5c31749bbc54e121e5013105dc0be46d880c6bcd63b3"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_holdings": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "e954a73970efd150ef533fd77927449c664e98ee187ae0ac96c96f229fb65c94"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_intraday_data": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "6b310134973859002981b537def9529df554ebb4da64a9c406276fead08f3e03"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_order_list": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "bc2f996ce5f67f6372b679e89effc650e260bfc34c263530260fa1867130dfde"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_order_status": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "f913e4a2a271b0f65275a76b8de1b62a713ec3a03e07550b7c910120db943e7f"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_positions": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "81d5eba26ee993df1e99d234b85a54382ecb96f8df03a18d89ac5d12295e05a1"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.modify_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "5f56b737e15f4a7341677a71e4ba6c0d56cb2efa7137916edd24460521d656b0"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.place_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "9b31bc316b62ddff867ab90537fb2f25767d0347d61c90bdef8fa096429cf651"
-          },
-          "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._load_state": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Malformed or unreadable cache resolves to no token without crashing; timezone-aware expiry converted to naive local time. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Malformed or unreadable cache resolves to no token without crashing; timezone-aware expiry converted to naive local time. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "6127f9b880844b4d1915ac6e0ba809451578e2ed16b4c406c3ab8de3a75eaa73",
-            "deployed": "32a34e33f886a0256d47072f92b28b2428b89e5650ab3b39ed19e2da281af0c4"
+            "candidate": "107f78e7270d759919e593dfc829cc918ba7737342497313a0784cdc78b64e91",
+            "deployed": "6127f9b880844b4d1915ac6e0ba809451578e2ed16b4c406c3ab8de3a75eaa73"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._refresh_token": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_killed_process_mid_renewal_does_not_block_next_process",
+            "test_token_hardening.test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Token lock file renamed from .lock to .flock without deleting legacy .lock; contention behaviour unchanged. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Token lock file renamed from .lock to .flock without deleting legacy .lock; contention behaviour unchanged. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "bca730f5041e47315e264c98c075fb9225444d0e1f3aac935f97805b22f455b1",
-            "deployed": "fbbaf6e53cdb7efd2c27d5e1d6d669631043d33d7d0f5679b3900b14c062515a"
+            "candidate": "44be2926a3cd43b724beb0d3cadf969dc3ec5903d4313b0e29f3905a5064eca7",
+            "deployed": "bca730f5041e47315e264c98c075fb9225444d0e1f3aac935f97805b22f455b1"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._renew_token": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket",
+            "test_token_hardening.test_forced_renewal_failure_preserves_5h_cached_token_for_next_process",
+            "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers",
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Account name/ID and response text no longer logged or raised (HTTP status/exception type only, from None); token must be non-empty string; in-memory token cleared on save failure. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Account name/ID and response text no longer logged or raised (HTTP status/exception type only, from None); token must be non-empty string; in-memory token cleared on save failure. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "c3450b43eaa40e1c0d6e82a25b3f7f6e8248b86ec35099fa3f83cc49b745af55",
-            "deployed": "0aa7a33f62d7f2f70bf80f9e301a8e1ae1320e904dbabf6c84720e372d4c6619"
+            "candidate": "5f10626a024c1bd98c6532df17c74394aff70fd8b990abec06a869b3d518d270",
+            "deployed": "c3450b43eaa40e1c0d6e82a25b3f7f6e8248b86ec35099fa3f83cc49b745af55"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._save_state": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers",
+            "test_token_hardening.test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Failed write or replace removes old cache best-effort and raises so next process logs in; directory-fsync-only failure warns and continues. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Failed write or replace removes old cache best-effort and raises so next process logs in; directory-fsync-only failure warns and continues. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "069a69e094ffb90fcff328ed0d490e0e8bf0adffa689f8dac3334bc85e9307e3",
-            "deployed": "d5252f0b7a1395d330eabbb9e789ac0cf044ea6f676d7ebf4bd6ef5eea2fe72a"
+            "candidate": "651cd6679779fd747e48b1d233150e18c8267bb4615b4757e361cf83e5e3e60e",
+            "deployed": "069a69e094ffb90fcff328ed0d490e0e8bf0adffa689f8dac3334bc85e9307e3"
           },
           "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanTokenManager.get_token": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": "7f3da6d7a45b0fcfd8bd13cdac81ce111cdaafef568f3f6162af2840ecf47c74",
-            "deployed": "450e0bd6ed7c6229d7e76dc805ffc290ebc224de900b38de9e0cd48867030917"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "_now_matching": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": "d9b95b79d2d03a3e1ed42b5be032d538a451b9465357d9682c1d3c4cfbb570f0",
-            "deployed": null
-          },
-          "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "_sanitize_auth_text": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Removed: response text is no longer logged or raised, so nothing needs sanitizing. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Removed: response text is no longer logged or raised, so nothing needs sanitizing. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "7d1cadaf51fa80499ce03a5b4005236c845330b340e6a3fb59ce9244db5f79f9",
-            "deployed": null
+            "candidate": null,
+            "deployed": "7d1cadaf51fa80499ce03a5b4005236c845330b340e6a3fb59ce9244db5f79f9"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         }
       },
       "source_sha256": {
-        "candidate": "8d354116422c1d260761170c9df9e8ab776a91bc16692181e8fc6d8cd5d47659",
-        "deployed": "2287bc1c9fa1611313e6f14d5dfddaffa0de8607fcffe031e1cb452890836543"
+        "candidate": "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078",
+        "deployed": "8d354116422c1d260761170c9df9e8ab776a91bc16692181e8fc6d8cd5d47659"
       }
     },
     "app/entry_protection.py": {
@@ -2777,6 +2432,54 @@
       "sha256": "ad04875e723244661499016504ef010f6d2027c4f97b6a75b72b90c5516aab28",
       "test": "test_compute_supertrend_tracks_uptrend_and_flips_on_breakdown"
     },
+    "test_token_hardening.test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token": {
+      "assertion": "Verifies directory-fsync-only failure after atomic replace logs a warning and continues with the new token.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token"
+    },
+    "test_token_hardening.test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket": {
+      "assertion": "Verifies repeated login failures never lock out subsequent tick, flatten, or premarket SurvivorDhanClient connections.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket"
+    },
+    "test_token_hardening.test_forced_renewal_failure_preserves_5h_cached_token_for_next_process": {
+      "assertion": "Verifies a failed forced renewal leaves an unexpired 5h cached token intact for the next process.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_forced_renewal_failure_preserves_5h_cached_token_for_next_process"
+    },
+    "test_token_hardening.test_killed_process_mid_renewal_does_not_block_next_process": {
+      "assertion": "Verifies a process killed mid-renewal releases its .flock so the next process renews immediately.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_killed_process_mid_renewal_does_not_block_next_process"
+    },
+    "test_token_hardening.test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted": {
+      "assertion": "Verifies a leftover legacy .lock file does not block .flock renewals and is not auto-deleted.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted"
+    },
+    "test_token_hardening.test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized": {
+      "assertion": "Verifies malformed token caches are treated as no token without crashing and timezone-aware expiry normalizes to naive-local.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized"
+    },
+    "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions": {
+      "assertion": "Verifies credentials, account name/ID, and response body text never appear in logs, exceptions, cause/context, or tracebacks.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
+    },
+    "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers": {
+      "assertion": "Verifies write/replace save failures remove stale cache best-effort, clear in-memory token, and recover on the next attempt.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers"
+    },
     "test_verified_exits.test_durable_alert_survives_order_resolution_and_restart": {
       "assertion": "Verifies verified_exit WAL, snapshot corroboration, and durable alert delivery.",
       "path": "tests/test_verified_exits.py",
@@ -2793,6 +2496,14 @@
       "candidate_commit": "97137e1",
       "evidence": "Hermes \u00a70 baseline confirmed matching a136f62; repo owner explicitly approved all 8 modified/added modules (dhan_broker, survivor_engine including \u00a73.2-B trading-behaviour changes, entry_protection, eod_ownership, market_preflight, verified_exit, strategy_signals, exit_accounting) per source_review_packet_97137e1.md. Python 3.14 CI + offline.py gate green at run 47413973827.",
       "packet": "source_review_packet_97137e1.md"
+    },
+    "token_hardening_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-08",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "4d23678",
+      "evidence": "Repo owner approved all 6 changed scopes in app/dhan_broker.py per source_review_packet_4d23678.md. Python 3.14 CI + packaged offline gate verified at run 48081855381 (0 skips, 5/5 CLI actions, tests, safety tests, clean rollback + 31/31 unsafe rollbacks refused).",
+      "packet": "source_review_packet_4d23678.md"
     }
   }
 }
