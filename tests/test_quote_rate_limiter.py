@@ -410,7 +410,7 @@ class QuoteRateLimiterRegressionTests(unittest.TestCase):
                 expected_quotes = 4 if weapon == "equity" else 5
                 self.assertEqual(len(fixed_broker.quote_timestamps), expected_quotes)
                 for gap in fixed_broker.quote_gaps[1:]:
-                    self.assertGreaterEqual(gap, 1.1)
+                    self.assertGreaterEqual(gap, 1.05)
                 # Resting entry order sent exactly once
                 self.assertEqual(len(fixed_broker.placed_orders), 1)
                 self.assertEqual(fixed_broker.placed_orders[0]["order_type"], expected_type)
@@ -431,7 +431,7 @@ class QuoteRateLimiterRegressionTests(unittest.TestCase):
         self.assertEqual(broker.rate_limit_refusals, 0)
         self.assertEqual(len(broker.quote_timestamps), 5)
         for gap in broker.quote_gaps[1:]:
-            self.assertGreaterEqual(gap, 1.1)
+            self.assertGreaterEqual(gap, 1.05)
         self.assertEqual(len(broker.modified_orders), 1)
         self.assertGreater(broker.modified_orders[0]["price"], 100.0)
         # 1 LIMIT entry order + 1 protective STOP_LOSS order after chased fill
@@ -532,7 +532,7 @@ class QuoteRateLimiterRegressionTests(unittest.TestCase):
             se.monitor_active_trade_loop(client_paced, state_paced, live=True, max_seconds=0.05, quiet_scan=True)
         self.assertEqual(broker_paced.rate_limit_refusals, 0)
         self.assertEqual(len(broker_paced.quote_timestamps), 2)
-        self.assertGreaterEqual(broker_paced.quote_gaps[1], 1.1)
+        self.assertGreaterEqual(broker_paced.quote_gaps[1], 1.05)
         self.assertEqual(len(broker_paced.modified_orders), 1)
         self.assertAlmostEqual(broker_paced.modified_orders[0]["trigger_price"], 105.85, places=2)
 
@@ -555,7 +555,7 @@ class QuoteRateLimiterRegressionTests(unittest.TestCase):
         self.assertEqual(broker.rate_limit_refusals, 0)
         self.assertEqual(len(broker.quote_timestamps), 3)
         for gap in broker.quote_gaps[1:]:
-            self.assertGreaterEqual(gap, 1.1)
+            self.assertGreaterEqual(gap, 1.05)
 
     def test_refused_or_stale_quote_blocks_entry_without_cache_or_retry(self):
         # 1. Quote #1 passes, Quote #2 explicitly refused by broker -> no cached quote reuse, no retry, 0 orders

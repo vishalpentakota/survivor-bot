@@ -17,9 +17,6 @@ from threading import Lock
 import time as _time
 
 from eod_ownership import IST
-
-_REAL_SLEEP = _time.sleep
-_REAL_MONOTONIC = _time.monotonic
 from verified_exit import STATUSES, WORKING, fill, instrument, orders, response_data
 
 
@@ -54,13 +51,9 @@ class _QuoteRateLimiter:
             return func(*args, **kwargs)
         with self._lock:
             if self._next_allowed is not None:
-                while True:
-                    wait = self._next_allowed - _time.monotonic()
-                    if wait <= 0:
-                        break
+                wait = self._next_allowed - _time.monotonic()
+                if wait > 0:
                     _time.sleep(wait)
-                    if _time.sleep is not _REAL_SLEEP or _time.monotonic is not _REAL_MONOTONIC:
-                        break
             try:
                 return func(*args, **kwargs)
             finally:
