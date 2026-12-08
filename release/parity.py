@@ -96,9 +96,12 @@ CANDIDATE_MODULES = ("cloud_guard", "cloud_probe", "dhan_broker", "survivor_engi
 ROLLBACK_CORE_MODULES = ("cloud_guard", "dhan_broker", "survivor_engine")
 ROLLBACK_MODULES = (
     "cloud_guard", "cloud_probe", "dhan_broker", "entry_protection",
-    "eod_ownership", "market_preflight", "survivor_engine", "verified_exit",
+    "eod_ownership", "exit_accounting", "market_preflight",
+    "strategy_signals", "survivor_engine", "verified_exit",
 )
 HARNESS = ("offline.py", "rollback_preflight.py", "requirements-offline.txt", "README.md")
+RELEASE_TEST_FILES = ("parity.py", "rollback_preflight.py", "source_review.py", "source-provenance.json")
+SCRIPT_TEST_FILES = ("scripts/survivor_board_mirror.py",)
 LOCAL_PYTHON = DEPLOYED / ".venv/bin/python"
 REVIEWED_ADDITIONS = {
     "entry_protection": ("Entry fill and protective stop coordination", "b3c324a5a40a22273a1d9677c4fce01f435e9ea11fc7e01099bfecf9aa357e89"),
@@ -181,6 +184,16 @@ def export_files(source, modules, *, tests=False):
     for name in HARNESS:
         payload[name] = (CANDIDATE / "release" / name).read_bytes()
     if tests:
+        for name in RELEASE_TEST_FILES:
+            path = CANDIDATE / "release" / name
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Expected a regular release harness file: {path}")
+            payload[f"release/{name}"] = path.read_bytes()
+        for rel in SCRIPT_TEST_FILES:
+            path = CANDIDATE / rel
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"Expected a regular script file: {path}")
+            payload[rel] = path.read_bytes()
         for path in sorted((CANDIDATE / "tests").glob("test_*.py")):
             if path.is_symlink():
                 raise ValueError(f"Unexpected test symlink: {path}")
