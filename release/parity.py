@@ -101,7 +101,13 @@ ROLLBACK_MODULES = (
 )
 HARNESS = ("offline.py", "rollback_preflight.py", "requirements-offline.txt", "README.md")
 RELEASE_TEST_FILES = ("parity.py", "rollback_preflight.py", "source_review.py", "source-provenance.json")
-SCRIPT_TEST_FILES = ("scripts/survivor_board_mirror.py",)
+SCRIPT_TEST_FILES = (
+    "scripts/survivor_board_mirror.py",
+    "staging-handoffs/renew_dhan_token_only.py",
+)
+PINNED_SCRIPT_TEST_FILES = {
+    "staging-handoffs/renew_dhan_token_only.py": "071bcbad86aaa26fb5756f683b86a47e22a23aebce837b48f5e4ca3c035a01e7",
+}
 LOCAL_PYTHON = DEPLOYED / ".venv/bin/python"
 REVIEWED_ADDITIONS = {
     "entry_protection": ("Entry fill and protective stop coordination", "b3c324a5a40a22273a1d9677c4fce01f435e9ea11fc7e01099bfecf9aa357e89"),
@@ -193,7 +199,16 @@ def export_files(source, modules, *, tests=False):
             path = CANDIDATE / rel
             if path.is_symlink() or not path.is_file():
                 raise ValueError(f"Expected a regular script file: {path}")
-            payload[rel] = path.read_bytes()
+            raw = path.read_bytes()
+            expected_sha256 = PINNED_SCRIPT_TEST_FILES.get(rel)
+            if expected_sha256 is not None:
+                actual_sha256 = sha256(raw).hexdigest()
+                if actual_sha256 != expected_sha256:
+                    raise ValueError(
+                        f"Pinned script SHA256 mismatch for {rel}: "
+                        f"expected {expected_sha256}, got {actual_sha256}"
+                    )
+            payload[rel] = raw
         for path in sorted((CANDIDATE / "tests").glob("test_*.py")):
             if path.is_symlink():
                 raise ValueError(f"Unexpected test symlink: {path}")

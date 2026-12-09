@@ -1,8 +1,9 @@
 """Offline TDD tests for staging-handoffs/renew_dhan_token_only.py.
 
 All tests run strictly offline with socket creation denied, temporary
-credential-free trees, and exact git blobs from the target release commit
-d62cdf87d9fcfe8fc8944cf943da10e324ff176b (and b2e1509 for negative pin tests).
+credential-free trees, and exact candidate source bytes verified against
+the target release SHA-256 pins (with deterministic tampered bytes for
+negative pin tests).
 """
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -16,7 +17,6 @@ import multiprocessing
 import os
 from pathlib import Path
 import socket
-import subprocess
 import sys
 import tempfile
 from types import ModuleType, SimpleNamespace
@@ -28,8 +28,6 @@ from unittest.mock import patch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "staging-handoffs" / "renew_dhan_token_only.py"
-TARGET_COMMIT = "d62cdf87d9fcfe8fc8944cf943da10e324ff176b"
-LIVE_OLD_COMMIT = "b2e1509"
 
 EXPECTED_DHAN_BROKER_SHA256 = (
     "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078"
@@ -49,11 +47,20 @@ DUMMY_OLD_TOKEN = "DUMMY_OLD_ACCESS_TOKEN_VALUE"
 DUMMY_NEW_TOKEN = "DUMMY_NEW_ACCESS_TOKEN_VALUE"
 
 
-def _git_blob(commit: str, rel_path: str) -> bytes:
-    return subprocess.check_output(
-        ["git", "show", f"{commit}:{rel_path}"],
-        cwd=str(REPO_ROOT),
-    )
+def _read_pinned_candidate_source(rel_path: str, expected_sha256: str) -> bytes:
+    path = REPO_ROOT / rel_path
+    if not path.is_file():
+        raise AssertionError(
+            f"Expected candidate source {rel_path} at {path} (pin {expected_sha256})"
+        )
+    raw = path.read_bytes()
+    actual_sha256 = hashlib.sha256(raw).hexdigest()
+    if actual_sha256 != expected_sha256:
+        raise AssertionError(
+            f"Candidate source {rel_path} SHA-256 mismatch: "
+            f"expected {expected_sha256}, got {actual_sha256}"
+        )
+    return raw
 
 
 def _load_script_module():
@@ -118,14 +125,22 @@ def _deny_socket(*args, **kwargs):
 class RenewDhanTokenOnlyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.target_dhan_broker = _git_blob(TARGET_COMMIT, "app/dhan_broker.py")
-        cls.target_cloud_guard = _git_blob(TARGET_COMMIT, "app/cloud_guard.py")
-        cls.target_verified_exit = _git_blob(TARGET_COMMIT, "app/verified_exit.py")
-        cls.b2e1509_dhan_broker = _git_blob(LIVE_OLD_COMMIT, "app/dhan_broker.py")
-
-        assert hashlib.sha256(cls.target_dhan_broker).hexdigest() == EXPECTED_DHAN_BROKER_SHA256
-        assert hashlib.sha256(cls.target_cloud_guard).hexdigest() == EXPECTED_CLOUD_GUARD_SHA256
-        assert hashlib.sha256(cls.target_verified_exit).hexdigest() == EXPECTED_VERIFIED_EXIT_SHA256
+        cls.target_dhan_broker = _read_pinned_candidate_source(
+            "app/dhan_broker.py", EXPECTED_DHAN_BROKER_SHA256
+        )
+        cls.target_cloud_guard = _read_pinned_candidate_source(
+            "app/cloud_guard.py", EXPECTED_CLOUD_GUARD_SHA256
+        )
+        cls.target_verified_exit = _read_pinned_candidate_source(
+            "app/verified_exit.py", EXPECTED_VERIFIED_EXIT_SHA256
+        )
+        cls.tampered_dhan_broker = (
+            cls.target_dhan_broker + b"\n# deterministic-mismatch-fixture\n"
+        )
+        assert (
+            hashlib.sha256(cls.tampered_dhan_broker).hexdigest()
+            != EXPECTED_DHAN_BROKER_SHA256
+        )
 
     def setUp(self):
         self._saved_logging_disable = logging.root.manager.disable
@@ -331,10 +346,10 @@ class RenewDhanTokenOnlyTests(unittest.TestCase):
                 self.assertIn("PREFLIGHT REFUSED", err)
                 self._assert_no_secret_leak(out, err)
 
-    def test_preflight_fails_when_release_source_not_installed_b2e1509(self):
+    def test_preflight_fails_when_release_source_tampered(self):
         mod = _load_script_module()
         floor = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-        with self._isolated_tree(dhan_broker_bytes=self.b2e1509_dhan_broker) as (
+        with self._isolated_tree(dhan_broker_bytes=self.tampered_dhan_broker) as (
             live,
             app,
             jobs_path,
