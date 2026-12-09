@@ -13,6 +13,12 @@ origin/fix/token-hardening commit d62cdf87d9fcfe8fc8944cf943da10e324ff176b,
 using .flock locking), plus pinned cloud_guard.py and verified_exit.py.
 
 IMPORTANT OPERATIONAL LIMITS:
+- For --execute-qa-approved, the operator MUST explicitly set TZ=UTC (or
+  TZ=Etc/UTC) in the process environment (e.g.
+  `TZ=UTC python3 staging-handoffs/renew_dhan_token_only.py --expiry-floor <ISO8601> --execute-qa-approved`).
+  Unset TZ (even on UTC hosts) and any non-fixed or DST-transitioning timezone
+  are refused before auth. Offline preflight (without --execute-qa-approved)
+  works under any process timezone with an explicit timezone-aware --expiry-floor.
 - One invocation of --execute-qa-approved calls DhanTokenManager.renew_token()
   once, which can make up to three auth HTTP POSTs internally to
   https://auth.dhan.co/app/generateAccessToken (with 15s internal waits).
@@ -21,7 +27,7 @@ IMPORTANT OPERATIONAL LIMITS:
   subsequent operator action.
 - Never print credentials, access token, response payload, or their hashes.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
@@ -30,6 +36,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 import types
 
 LIVE = Path('/opt/data/Projects/Survivor-bot/survivor-cloud-migration')
@@ -41,6 +48,7 @@ PINNED = {
     'verified_exit.py': '2a3d9ca45da5edaf84678acadac20a4a6d643dfd30ecca424fb986ef52717f40',
 }
 _ISO_DATETIME_RE = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}')
+_FIXED_UTC_TZ_VALUES = frozenset({'UTC', 'Etc/UTC'})
 
 
 def require(condition, message):
@@ -52,8 +60,36 @@ def _now_utc():
     return datetime.now(timezone.utc)
 
 
-def _to_utc(dt):
-    return dt.astimezone(timezone.utc)
+def _is_utc_local_tz(reference_utc=None):
+    if os.environ.get('TZ') not in _FIXED_UTC_TZ_VALUES:
+        return False
+    if time.timezone != 0 or time.altzone != 0 or time.daylight != 0:
+        return False
+    ref = _now_utc() if reference_utc is None else reference_utc
+    probes = (
+        ref,
+        ref + timedelta(hours=23),
+        datetime(ref.year, 1, 15, 12, 0, tzinfo=timezone.utc),
+        datetime(ref.year, 7, 15, 12, 0, tzinfo=timezone.utc),
+    )
+    for probe in probes:
+        local = probe.astimezone()
+        if local.utcoffset() != timedelta(0):
+            return False
+        if local.dst() not in (None, timedelta(0)):
+            return False
+    return True
+
+
+def _to_utc(dt, *, allow_naive_utc=False):
+    if dt.tzinfo is not None and dt.utcoffset() is not None:
+        return dt.astimezone(timezone.utc)
+    if allow_naive_utc and _is_utc_local_tz():
+        return dt.replace(tzinfo=timezone.utc)
+    raise RuntimeError(
+        'Ambiguous naive expiry timestamp under non-fixed-UTC process timezone; '
+        'provide an explicit offset/Z or run with explicit TZ=UTC'
+    )
 
 
 def parse_expiry_floor(raw):
@@ -108,7 +144,7 @@ def read_cached_token_state(state_path):
         if not isinstance(raw_expiry, str) or not raw_expiry.strip():
             expiry_utc = None
         else:
-            expiry_utc = _to_utc(datetime.fromisoformat(raw_expiry.strip()))
+            expiry_utc = _to_utc(datetime.fromisoformat(raw_expiry.strip()), allow_naive_utc=True)
         return raw_token, expiry_utc
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, TypeError, OverflowError):
         return None, None
@@ -192,7 +228,7 @@ def preflight():
     ReadOnlyBroker = cloud_guard.ReadOnlyBroker
     DhanTokenManager = dhan_broker.DhanTokenManager
     load_env_file = dhan_broker.load_env_file
-    values = load_env_file(str(APP / '.env'), exclude=('SURVIVOR_LIVE_TRADING',))
+    values = load_env_file(str(APP / '.env'), exclude=('SURVIVOR_LIVE_TRADING', 'TZ'))
     require(values.get('SURVIVOR_LIVE_TRADING') != '1',
             'File trading switch is enabled')
     require(os.environ.get('SURVIVOR_LIVE_TRADING') != '1',
@@ -266,6 +302,9 @@ def _make_observed_manager(manager_type, *, policy):
 def main(argv=None):
     args = sys.argv[1:] if argv is None else list(argv)
     floor_utc, execute = parse_args(args)
+    incoming_tz_present = 'TZ' in os.environ
+    incoming_tz = os.environ.get('TZ')
+    incoming_tz_is_fixed_utc = _is_utc_local_tz()
     manager_type, policy = preflight()
     if not execute:
         print('OFFLINE PREFLIGHT PASS; token was not renewed; trading remains disabled')
@@ -273,11 +312,27 @@ def main(argv=None):
     # Suppress SDK/auth response logging; never expose credentials or token.
     logging.disable(logging.CRITICAL)
     try:
+        require(
+            incoming_tz_present
+            and incoming_tz in _FIXED_UTC_TZ_VALUES
+            and incoming_tz_is_fixed_utc,
+            'Pinned broker uses local naive datetime.now(); token renewal requires explicit fixed UTC process timezone (TZ=UTC)',
+        )
+        require(
+            'TZ' in os.environ
+            and os.environ.get('TZ') == incoming_tz
+            and _is_utc_local_tz(),
+            'Process timezone mutated before token renewal; refusing auth',
+        )
         state_path = (APP / '.dhan_token_state.json').resolve()
         flock_exclusive = sys.modules['verified_exit']._flock_exclusive
         disk_old_expiry = read_cached_expiry(state_path)
         manager = _make_observed_manager(manager_type, policy=policy)
-        mem_old_expiry = _to_utc(manager.token_expiry) if manager.token_expiry is not None else None
+        mem_old_expiry = (
+            _to_utc(manager.token_expiry, allow_naive_utc=True)
+            if manager.token_expiry is not None
+            else None
+        )
         prior_candidates = [e for e in (disk_old_expiry, mem_old_expiry) if e is not None]
         old_expiry = max(prior_candidates) if prior_candidates else None
 
@@ -298,6 +353,12 @@ def main(argv=None):
 
         # Recheck controls after the single renewal invocation. Never print token or its digest.
         preflight()
+        require(
+            'TZ' in os.environ
+            and os.environ.get('TZ') == incoming_tz
+            and _is_utc_local_tz(),
+            'Process timezone mutated after token renewal',
+        )
         require(isinstance(returned_token, str) and bool(returned_token.strip()),
                 'Renewal did not return a nonempty access token')
         require(isinstance(manager.access_token, str) and bool(manager.access_token.strip()),
@@ -305,7 +366,7 @@ def main(argv=None):
         require(hmac.compare_digest(returned_token, manager.access_token),
                 'Returned access token does not match manager access token')
         require(manager.token_expiry is not None, 'Renewal did not record an expiry')
-        new_expiry = _to_utc(manager.token_expiry)
+        new_expiry = _to_utc(manager.token_expiry, allow_naive_utc=True)
         disk_new_token, disk_new_expiry = read_cached_token_state(state_path)
         require(isinstance(disk_new_token, str) and bool(disk_new_token.strip()),
                 'Persisted access token is missing or empty')

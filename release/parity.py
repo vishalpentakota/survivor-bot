@@ -106,7 +106,7 @@ SCRIPT_TEST_FILES = (
     "staging-handoffs/renew_dhan_token_only.py",
 )
 PINNED_SCRIPT_TEST_FILES = {
-    "staging-handoffs/renew_dhan_token_only.py": "071bcbad86aaa26fb5756f683b86a47e22a23aebce837b48f5e4ca3c035a01e7",
+    "staging-handoffs/renew_dhan_token_only.py": "3e6bf652e7c0a9e70166f051c277a6916a1323a14fade1ecb1ade114c272b463",
 }
 LOCAL_PYTHON = DEPLOYED / ".venv/bin/python"
 REVIEWED_ADDITIONS = {
