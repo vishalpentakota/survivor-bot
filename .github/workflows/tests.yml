@@ -2,9 +2,9 @@ name: Linux Test Suite
 
 on:
   push:
-    branches: [optimized_main, main]
+    branches: [development, optimized_main, main]
   pull_request:
-    branches: [optimized_main, main]
+    branches: [development, optimized_main, main]
   workflow_dispatch:
 
 jobs:
