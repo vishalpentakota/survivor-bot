@@ -339,6 +339,101 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
             self.http.put.assert_not_called()
             self.http.post.assert_not_called()
 
+    def test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable(self):
+        client = unittest.mock.Mock()
+
+        # Valid flat: empty book and zero-qty + terminal-only orders
+        client.dhan.get_positions.return_value = {"status": "success", "data": []}
+        client.dhan.get_order_list.return_value = {"status": "success", "data": []}
+        self.assertEqual(self.engine._verify_broker_available_after_replay(client), "flat")
+
+        client.dhan.get_positions.return_value = {
+            "status": "success",
+            "data": [{
+                "securityId": "23",
+                "exchangeSegment": "NSE_EQ",
+                "productType": "INTRADAY",
+                "netQty": 0,
+            }],
+        }
+        client.dhan.get_order_list.return_value = {
+            "status": "success",
+            "data": [{
+                "orderId": "done-1",
+                "securityId": "23",
+                "exchangeSegment": "NSE_EQ",
+                "productType": "INTRADAY",
+                "transactionType": "SELL",
+                "orderType": "MARKET",
+                "orderStatus": "TRADED",
+                "quantity": 5,
+                "filledQty": 5,
+            }],
+        }
+        self.assertEqual(self.engine._verify_broker_available_after_replay(client), "flat")
+
+        # not_flat: nonzero positive or negative exposure
+        for qty in (5, -5):
+            with self.subTest(not_flat_qty=qty):
+                client.dhan.get_positions.reset_mock(side_effect=True, return_value=True)
+                client.dhan.get_order_list.reset_mock(side_effect=True, return_value=True)
+                client.dhan.get_positions.return_value = {
+                    "status": "success",
+                    "data": [{
+                        "securityId": "23",
+                        "exchangeSegment": "NSE_EQ",
+                        "productType": "INTRADAY",
+                        "netQty": qty,
+                    }],
+                }
+                client.dhan.get_order_list.return_value = {"status": "success", "data": []}
+                self.assertEqual(self.engine._verify_broker_available_after_replay(client), "not_flat")
+
+        # not_flat: flat positions but working order present
+        client.dhan.get_positions.reset_mock(side_effect=True, return_value=True)
+        client.dhan.get_order_list.reset_mock(side_effect=True, return_value=True)
+        client.dhan.get_positions.return_value = {"status": "success", "data": []}
+        client.dhan.get_order_list.return_value = {
+            "status": "success",
+            "data": [{
+                "orderId": "working-9",
+                "securityId": "23",
+                "exchangeSegment": "NSE_EQ",
+                "productType": "INTRADAY",
+                "transactionType": "BUY",
+                "orderType": "LIMIT",
+                "orderStatus": "PENDING",
+                "quantity": 5,
+                "filledQty": 0,
+            }],
+        }
+        self.assertEqual(self.engine._verify_broker_available_after_replay(client), "not_flat")
+
+        # unavailable: broker read errors and malformed position/order payloads fail closed
+        unavailable_cases = [
+            ("positions_exception", {"side_effect": ConnectionError("down")}, {"return_value": {"status": "success", "data": []}}),
+            ("positions_failure", {"return_value": {"status": "failure"}}, {"return_value": {"status": "success", "data": []}}),
+            ("positions_malformed_row_missing_netqty", {"return_value": {"status": "success", "data": [{"securityId": "23", "exchangeSegment": "NSE_EQ", "productType": "INTRADAY"}]}}, {"return_value": {"status": "success", "data": []}}),
+            ("positions_malformed_row_bad_netqty", {"return_value": {"status": "success", "data": [{"securityId": "23", "exchangeSegment": "NSE_EQ", "productType": "INTRADAY", "netQty": "bad"}]}}, {"return_value": {"status": "success", "data": []}}),
+            ("positions_malformed_row_non_dict", {"return_value": {"status": "success", "data": ["not-a-dict"]}}, {"return_value": {"status": "success", "data": []}}),
+            ("orders_exception", {"return_value": {"status": "success", "data": []}}, {"side_effect": RuntimeError("orders down")}),
+            ("orders_malformed_row", {"return_value": {"status": "success", "data": []}}, {"return_value": {"status": "success", "data": [{"bad": "order"}]}}),
+        ]
+        for label, pos_cfg, ord_cfg in unavailable_cases:
+            with self.subTest(unavailable=label):
+                client.dhan.get_positions.reset_mock(side_effect=True, return_value=True)
+                client.dhan.get_order_list.reset_mock(side_effect=True, return_value=True)
+                client.dhan.get_positions.configure_mock(**pos_cfg)
+                client.dhan.get_order_list.configure_mock(**ord_cfg)
+                self.assertEqual(self.engine._verify_broker_available_after_replay(client), "unavailable")
+
+        # Defense-in-depth: malformed rows returned directly by _safe_get_positions must fail closed,
+        # not raise an uncaught comprehension exception.
+        for bad_positions in ([{"bad": "row"}], ["not-a-dict"], "not-a-list"):
+            with self.subTest(patched_safe_positions=bad_positions):
+                with patch.object(self.engine, "_safe_get_positions", return_value=bad_positions):
+                    self.assertEqual(self.engine._verify_broker_available_after_replay(client), "unavailable")
+
     def test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero(self):
         """Valid cached token (>1h to expiry) must still verify broker read-only availability after replay."""
         cases = [
@@ -353,6 +448,16 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
                 {"return_value": {"status": "success", "data": []}},
             ),
             (
+                "positions_malformed_row",
+                {
+                    "return_value": {
+                        "status": "success",
+                        "data": [{"securityId": "23", "exchangeSegment": "NSE_EQ", "productType": "INTRADAY"}],
+                    }
+                },
+                {"return_value": {"status": "success", "data": []}},
+            ),
+            (
                 "orders_exception",
                 {"return_value": {"status": "success", "data": []}},
                 {"side_effect": ConnectionError("orders disconnected")},
@@ -362,6 +467,61 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
                 {"return_value": {"status": "success", "data": []}},
                 {"return_value": {"status": "failure", "remarks": "orders unavailable"}},
             ),
+        ]
+        for label, pos_cfg, ord_cfg in cases:
+            with self.subTest(case=label):
+                self.sdk.reset_mock()
+                self.renew.reset_mock()
+                self.http.reset_mock()
+                os.environ[fixtures.FLAG] = "1"
+                os.environ["DHAN_ACCESS_TOKEN"] = SECRET_TOKEN
+                with tempfile.TemporaryDirectory(dir=fixtures.APP.parent) as directory:
+                    stage = Path(directory)
+                    state_path, journal_path, ledger_path, identity, expected_row = (
+                        self._stage_real_replay_proof(stage)
+                    )
+                    sdk_instance = self.sdk.dhanhq.return_value
+                    sdk_instance.reset_mock(side_effect=True, return_value=True)
+                    sdk_instance.get_positions.configure_mock(**pos_cfg)
+                    sdk_instance.get_order_list.configure_mock(**ord_cfg)
+                    with (
+                        patch.object(self.engine, "BASE_DIR", str(stage)),
+                        patch.object(self.engine, "STATE_FILE", str(state_path)),
+                        patch.object(self.engine, "_STATE_LOCK_FILE", str(stage / "state.lock")),
+                        patch.object(self.engine, "JOURNAL_FILE", str(journal_path)),
+                        patch.object(self.engine, "EXIT_LEDGER", ledger_path),
+                        patch.object(self.engine, "acquire_engine_lock", return_value=9),
+                        patch.object(self.engine, "release_engine_lock"),
+                        patch.object(self.engine, "send_alert", wraps=self.engine.send_alert) as alert,
+                    ):
+                        code, out, _ = self._run_engine_cli("tick", "--live")
+                    self.assertEqual(
+                        code, 1,
+                        f"expected exit 1 on {label} after replay with valid cached token; out={out!r}",
+                    )
+                    self.assertIn("TICK UNAVAILABLE", out)
+                    self.assertNotIn("STATE MISMATCH", out)
+                    alert.assert_not_called()
+                    self.assertNotIn("confirmed flat", out.lower())
+                    self.assertNotIn("verified flat", out.lower())
+                    persisted = json.loads(state_path.read_text(encoding="utf-8"))
+                    self.assertIsNone(persisted["active_trade"])
+                    self.assertEqual(persisted["total_trades"], 12)
+                    self.assertEqual(persisted["losses"], 8)
+                    self.assertEqual(persisted["realized_pnl_total"], 345.0)
+                    self.assertEqual(persisted["applied_exit_proofs"], [identity])
+                    self.assertEqual(json.loads(journal_path.read_text(encoding="utf-8")), [expected_row])
+                    sdk_instance.get_positions.assert_called_once_with()
+                    sdk_instance.place_order.assert_not_called()
+                    sdk_instance.cancel_order.assert_not_called()
+                    sdk_instance.modify_order.assert_not_called()
+                    self.renew.assert_not_called()
+                    self.http.put.assert_not_called()
+                    self.http.post.assert_not_called()
+
+    def test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero(self):
+        """Successful broker read showing exposure or working orders must alert STATE MISMATCH without writes."""
+        cases = [
             (
                 "unexpected_open_position",
                 {
@@ -422,13 +582,20 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
                         patch.object(self.engine, "EXIT_LEDGER", ledger_path),
                         patch.object(self.engine, "acquire_engine_lock", return_value=9),
                         patch.object(self.engine, "release_engine_lock"),
+                        patch.object(self.engine, "send_alert", wraps=self.engine.send_alert) as alert,
                     ):
                         code, out, _ = self._run_engine_cli("tick", "--live")
                     self.assertEqual(
                         code, 1,
-                        f"expected exit 1 on {label} after replay with valid cached token; out={out!r}",
+                        f"expected exit 1 on {label} after replay; out={out!r}",
                     )
-                    self.assertIn("TICK UNAVAILABLE", out)
+                    alert.assert_called_once()
+                    alert_msg = alert.call_args.args[0]
+                    self.assertIn("STATE MISMATCH", alert_msg)
+                    self.assertIn("possible live exposure", alert_msg.lower())
+                    self.assertIn("STATE MISMATCH", out)
+                    self.assertIn("possible live exposure", out.lower())
+                    self.assertNotIn("TICK UNAVAILABLE", out)
                     self.assertNotIn("confirmed flat", out.lower())
                     self.assertNotIn("verified flat", out.lower())
                     persisted = json.loads(state_path.read_text(encoding="utf-8"))
@@ -876,6 +1043,86 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
         self.assertEqual(persisted["realized_pnl_total"], 345.0)
         self.assertEqual(persisted["applied_exit_proofs"], [identity])
         self.assertEqual(sdk_calls, ["get_positions", "get_order_list"])
+
+    def test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero(self):
+        cases = [
+            (
+                "open_exposure",
+                lambda: {
+                    "status": "success",
+                    "data": [{
+                        "securityId": "23",
+                        "exchangeSegment": "NSE_EQ",
+                        "productType": "INTRADAY",
+                        "netQty": 5,
+                    }],
+                },
+                lambda: {"status": "success", "data": []},
+                ["get_positions"],
+            ),
+            (
+                "working_order",
+                lambda: {"status": "success", "data": []},
+                lambda: {
+                    "status": "success",
+                    "data": [{
+                        "orderId": "working-9",
+                        "securityId": "23",
+                        "exchangeSegment": "NSE_EQ",
+                        "productType": "INTRADAY",
+                        "transactionType": "BUY",
+                        "orderType": "LIMIT",
+                        "orderStatus": "PENDING",
+                        "quantity": 5,
+                        "filledQty": 0,
+                    }],
+                },
+                ["get_positions", "get_order_list"],
+            ),
+        ]
+        for label, pos_fn, ord_fn, expected_calls in cases:
+            with self.subTest(case=label):
+                rc, out, err, persisted, identity, sdk_calls = self._run_sandbox_main_inprocess(
+                    ("tick", "--live"),
+                    live_flag="1",
+                    stage_replay=True,
+                    cached_token_valid=True,
+                    positions_fn=pos_fn,
+                    orders_fn=ord_fn,
+                )
+                self.assertEqual(rc, 1, f"expected __main__ exit 1 on {label}; out={out!r} err={err!r}")
+                self.assertIn("STATE MISMATCH", out)
+                self.assertIn("possible live exposure", out.lower())
+                self.assertNotIn("TICK UNAVAILABLE", out)
+                self.assertIsNone(persisted["active_trade"])
+                self.assertEqual(persisted["total_trades"], 12)
+                self.assertEqual(persisted["losses"], 8)
+                self.assertEqual(persisted["realized_pnl_total"], 345.0)
+                self.assertEqual(persisted["applied_exit_proofs"], [identity])
+                self.assertEqual(sdk_calls, expected_calls)
+
+    def test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed(self):
+        rc, out, err, persisted, identity, sdk_calls = self._run_sandbox_main_inprocess(
+            ("tick", "--live"),
+            live_flag="1",
+            stage_replay=True,
+            cached_token_valid=True,
+            positions_fn=lambda: {
+                "status": "success",
+                "data": [{"securityId": "23", "exchangeSegment": "NSE_EQ", "productType": "INTRADAY", "netQty": "bad"}],
+            },
+            orders_fn=lambda: {"status": "success", "data": []},
+        )
+        self.assertEqual(rc, 1, f"expected __main__ exit 1 on malformed position; out={out!r} err={err!r}")
+        self.assertIn("TICK UNAVAILABLE", out)
+        self.assertNotIn("STATE MISMATCH", out)
+        self.assertEqual(err, "")
+        self.assertIsNone(persisted["active_trade"])
+        self.assertEqual(persisted["total_trades"], 12)
+        self.assertEqual(persisted["losses"], 8)
+        self.assertEqual(persisted["realized_pnl_total"], 345.0)
+        self.assertEqual(persisted["applied_exit_proofs"], [identity])
+        self.assertEqual(sdk_calls, ["get_positions"])
 
     def test_inprocess_runpy_helper_restores_sys_modules_for_copied_app_modules(self):
         app_stems = sorted(py_file.stem for py_file in fixtures.APP.glob("*.py"))

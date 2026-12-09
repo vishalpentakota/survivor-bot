@@ -236,6 +236,68 @@ class BrokerUnavailableIntegrationTests(unittest.TestCase):
         self.assertEqual(persisted["applied_exit_proofs"], [identity])
         self.assertEqual(sdk_calls, ["get_positions", "get_order_list"])
 
+    def test_main_entrypoint_subprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero(self):
+        cases = [
+            (
+                "open_exposure",
+                "return {'status': 'success', 'data': [{'securityId': '23', 'exchangeSegment': 'NSE_EQ', 'productType': 'INTRADAY', 'netQty': 5}]}",
+                "return {'status': 'success', 'data': []}",
+                ["get_positions"],
+            ),
+            (
+                "working_order",
+                "return {'status': 'success', 'data': []}",
+                "return {'status': 'success', 'data': [{'orderId': 'working-9', 'securityId': '23', 'exchangeSegment': 'NSE_EQ', 'productType': 'INTRADAY', 'transactionType': 'BUY', 'orderType': 'LIMIT', 'orderStatus': 'PENDING', 'quantity': 5, 'filledQty': 0}]}",
+                ["get_positions", "get_order_list"],
+            ),
+        ]
+        for label, pos_body, ord_body, expected_calls in cases:
+            with self.subTest(case=label):
+                sdk_stub = self._build_cached_token_sdk_stub(
+                    positions_body=pos_body,
+                    orders_body=ord_body,
+                )
+                rc, out, err, persisted, identity, sdk_calls = self._run_sandbox_main_subprocess(
+                    ("tick", "--live"),
+                    live_flag="1",
+                    stage_replay=True,
+                    cached_token_valid=True,
+                    sdk_stub_source=sdk_stub,
+                )
+                self.assertEqual(rc, 1, f"expected __main__ exit 1 on {label}; out={out!r} err={err!r}")
+                self.assertIn("STATE MISMATCH", out)
+                self.assertIn("possible live exposure", out.lower())
+                self.assertNotIn("TICK UNAVAILABLE", out)
+                self.assertIsNone(persisted["active_trade"])
+                self.assertEqual(persisted["total_trades"], 12)
+                self.assertEqual(persisted["losses"], 8)
+                self.assertEqual(persisted["realized_pnl_total"], 345.0)
+                self.assertEqual(persisted["applied_exit_proofs"], [identity])
+                self.assertEqual(sdk_calls, expected_calls)
+
+    def test_main_entrypoint_subprocess_armed_replay_cached_token_malformed_position_fails_closed(self):
+        sdk_stub = self._build_cached_token_sdk_stub(
+            positions_body="return {'status': 'success', 'data': [{'securityId': '23', 'exchangeSegment': 'NSE_EQ', 'productType': 'INTRADAY', 'netQty': 'bad'}]}",
+            orders_body="return {'status': 'success', 'data': []}",
+        )
+        rc, out, err, persisted, identity, sdk_calls = self._run_sandbox_main_subprocess(
+            ("tick", "--live"),
+            live_flag="1",
+            stage_replay=True,
+            cached_token_valid=True,
+            sdk_stub_source=sdk_stub,
+        )
+        self.assertEqual(rc, 1, f"expected __main__ exit 1 on malformed position; out={out!r} err={err!r}")
+        self.assertIn("TICK UNAVAILABLE", out)
+        self.assertNotIn("STATE MISMATCH", out)
+        self.assertEqual(err, "")
+        self.assertIsNone(persisted["active_trade"])
+        self.assertEqual(persisted["total_trades"], 12)
+        self.assertEqual(persisted["losses"], 8)
+        self.assertEqual(persisted["realized_pnl_total"], 345.0)
+        self.assertEqual(persisted["applied_exit_proofs"], [identity])
+        self.assertEqual(sdk_calls, ["get_positions"])
+
     # ── Wrapper propagation tests (portable repo stubs only; host wrappers in hostcheck_*.py)
 
     def test_repo_shell_wrapper_stubs_propagate_nonzero_exit_in_isolated_target(self):

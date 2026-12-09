@@ -393,27 +393,42 @@ def _safe_get_positions(client) -> Optional[List[Dict]]:
     return resp["data"]
 
 
-def _verify_broker_available_after_replay(client) -> bool:
+def _verify_broker_available_after_replay(client) -> str:
     """
     Bounded read-only broker availability and flat-book check after durable local exit replay.
-    Performs one get_positions() read and one get_order_list() read (via pending_orders) with
-    no order writes. Returns True ONLY when both broker reads return verified success status
-    with zero open exposure and zero working orders; returns False on any exception,
-    non-success/malformed payload, or unexpected exposure/working orders.
+    Performs one get_positions() read and (if flat) one get_order_list() read (via pending_orders)
+    with no order writes. Returns:
+    - "flat": both broker reads succeeded with zero open exposure and zero working orders.
+    - "not_flat": broker read succeeded but reported nonzero open exposure or working orders.
+    - "unavailable": any exception, non-success status, or malformed position/order payload.
     """
     positions = _safe_get_positions(client)
-    if positions is None:
-        return False
-    exposure = {instrument(row): broker_integer(row["netQty"]) for row in positions}
+    if not isinstance(positions, list):
+        return "unavailable"
+    try:
+        exposure = {}
+        for row in positions:
+            if not isinstance(row, dict):
+                return "unavailable"
+            key = instrument(row)
+            qty = broker_integer(row["netQty"])
+            if key in exposure:
+                return "unavailable"
+            exposure[key] = qty
+    except Exception:
+        return "unavailable"
     if any(exposure.values()):
-        return False
+        return "not_flat"
     try:
         pending = pending_orders(client.dhan, exposure)
+        if not isinstance(pending, dict):
+            return "unavailable"
+        has_pending = any(pending.values())
     except Exception:
-        return False
-    if any(pending.values()):
-        return False
-    return True
+        return "unavailable"
+    if has_pending:
+        return "not_flat"
+    return "flat"
 
 
 def send_alert(message: str) -> bool:
@@ -2191,7 +2206,14 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
                 return 1
         return 1
     if replayed_flat:
-        if not _verify_broker_available_after_replay(client):
+        replay_status = _verify_broker_available_after_replay(client)
+        if replay_status == "not_flat":
+            send_alert(
+                "STATE MISMATCH — Local exit replay completed flat, but broker still reports "
+                "possible live exposure or working orders. Manual broker inspection required."
+            )
+            return 1
+        if replay_status != "flat":
             print("🚨 TICK UNAVAILABLE — Broker availability could not be verified after local exit replay.")
             return 1
         return 0
