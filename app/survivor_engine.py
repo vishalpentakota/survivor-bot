@@ -393,6 +393,29 @@ def _safe_get_positions(client) -> Optional[List[Dict]]:
     return resp["data"]
 
 
+def _verify_broker_available_after_replay(client) -> bool:
+    """
+    Bounded read-only broker availability and flat-book check after durable local exit replay.
+    Performs one get_positions() read and one get_order_list() read (via pending_orders) with
+    no order writes. Returns True ONLY when both broker reads return verified success status
+    with zero open exposure and zero working orders; returns False on any exception,
+    non-success/malformed payload, or unexpected exposure/working orders.
+    """
+    positions = _safe_get_positions(client)
+    if positions is None:
+        return False
+    exposure = {instrument(row): broker_integer(row["netQty"]) for row in positions}
+    if any(exposure.values()):
+        return False
+    try:
+        pending = pending_orders(client.dhan, exposure)
+    except Exception:
+        return False
+    if any(pending.values()):
+        return False
+    return True
+
+
 def send_alert(message: str) -> bool:
     """Emit an operator alert through stdout + rotating log and acknowledge once emitted."""
     try:
@@ -1323,26 +1346,28 @@ def trigger_permanent_coma(client: SurvivorDhanClient, state: Dict, net_equity: 
 
 # ─── Main Execution Modes ──────────────────────────────────────────────────
 
-def cmd_status(live_Orders: bool = False, *, policy: Optional[RolePolicy] = None) -> None:
+def cmd_status(live_Orders: bool = False, *, policy: Optional[RolePolicy] = None) -> int:
     state = load_state(read_only=True)
     if outage := state.get("quote_outage"):
         print(f"QUOTE_UNAVAILABLE: {outage['exchange_segment']}:{outage['security_id']} "
               f"pending since {outage['started_at']}")
+    # DEAD_COMA is a terminal permanent-coma state outside broker-dependent scheduled work;
+    # short-circuit without inducing broker calls.
     if state["status"] == "DEAD_COMA":
         print("🪦 SURVIVOR BOT IS IN PERMANENT COMA (DEAD_COMA).")
         print(f"Died at: {state.get('death_timestamp')} | Reason: {state.get('death_reason')}")
-        return
+        return 0
 
     try:
         client = SurvivorDhanClient(policy=policy)
     except CachedTokenUnavailable as exc:
         print(f"🚨 STATUS UNAVAILABLE — {exc}")
-        return
+        return 1
     net_liq, avail, utilized, open_pos = client.get_live_equity_and_positions()
 
     if state["mortality_armed"] and net_liq <= DEATH_FLOOR:
         print(f"⚠️ Death floor breached: equity ₹{net_liq:,.2f} (floor ₹{DEATH_FLOOR:,.2f}).")
-        return
+        return 0
 
     tier_info = get_survival_tier(net_liq if state["mortality_armed"] else SEED_CAPITAL)
 
@@ -1400,6 +1425,7 @@ def cmd_status(live_Orders: bool = False, *, policy: Optional[RolePolicy] = None
         print(f"Top Option Weapon  : {opt_cand['symbol']} (ID: {opt_cand['security_id']}) @ ₹{opt_cand['ltp']} "
               f"[1 Lot = ₹{opt_cand['lot_cost']:,.2f} | Delta={opt_cand['delta']} | Theta={opt_cand['theta']}]")
     print("=" * 68)
+    return 0
 
 
 def _start_entry(client, state, trade, side, order_type, price):
@@ -2124,6 +2150,8 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
     state = load_state(read_only=not live)
     if not live:
         state = state.copy()
+    # DEAD_COMA is a terminal permanent-coma state outside broker-dependent scheduled work;
+    # short-circuit read-only ticks without inducing broker calls.
     if state["status"] == "DEAD_COMA" and not live:
         if not quiet_scan:
             print("🪦 SURVIVOR BOT IS IN PERMANENT COMA (DEAD_COMA).")
@@ -2137,12 +2165,14 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
             print(f"Emergency recovery unavailable: {exc}")
             return 1
         return _run_emergency(client, state)
+    replayed_flat = False
     if live and active:
         try:
-            if _finalize_closed_trade(None, state, active, "RESTART_EXIT_RECOVERY", replay_only=True):
-                return 0
+            replayed_flat = _finalize_closed_trade(None, state, active, "RESTART_EXIT_RECOVERY", replay_only=True)
         except Exception:
             return 1
+        if replayed_flat:
+            active = state.get("active_trade")
     try:
         client = SurvivorDhanClient(policy=policy)
     except CachedTokenUnavailable as exc:
@@ -2159,7 +2189,12 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
                         return 1
             except Exception:
                 return 1
-        return None
+        return 1
+    if replayed_flat:
+        if not _verify_broker_available_after_replay(client):
+            print("🚨 TICK UNAVAILABLE — Broker availability could not be verified after local exit replay.")
+            return 1
+        return 0
     if live:
         outcome = _resume_entry(client, state)
         if outcome not in {"idle", "ready"}:
@@ -2167,6 +2202,8 @@ def _tick_with_state(*, policy: RolePolicy, quiet_scan: bool, owner_fd):
         active = state.get("active_trade")
     if live and (_recovery_pending(client, active) or active and active.get("flatten_pending")):
         return _flatten_trade(client, state, active, "RESTART_EXIT_RECOVERY")
+    # DEAD_COMA is a terminal permanent-coma state outside broker-dependent scheduled work;
+    # once any pending recovery/flatten is resolved, do not induce routine broker polls.
     if state["status"] == "DEAD_COMA":
         return
     if live:
@@ -2794,7 +2831,7 @@ def main():
     policy = _resolve_role(args.action, live=args.live, repair=args.repair)
 
     if args.action == "status":
-        cmd_status(policy=policy)
+        return cmd_status(policy=policy)
     elif args.action == "premarket":
         return cmd_premarket(policy=policy)
     elif args.action == "tick":
