@@ -1,8 +1,12 @@
 """Permanent release source-provenance gate tests."""
 
+import importlib.util
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 RELEASE_DIR = REPO_ROOT / "release"
@@ -152,6 +156,169 @@ class ReleaseSourceProvenanceGateTests(unittest.TestCase):
         self.assertEqual(mod_hash_mismatch["inventory"]["f"]["classification"], "unreviewed")
         self.assertEqual(drift_hash_mismatch["classification"], "unreviewed")
         self.assertEqual(drift_hash_mismatch["unreviewed_scopes"], ["f"])
+
+
+class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
+    def _build_temp_candidate(self, root: Path):
+        """Mirror a candidate tree plus decoy credential/cache/unreviewed files."""
+        (root / "app").mkdir(parents=True)
+        for mod in parity.CANDIDATE_MODULES:
+            src = REPO_ROOT / "app" / f"{mod}.py"
+            (root / "app" / f"{mod}.py").write_bytes(src.read_bytes())
+
+        (root / "release").mkdir(parents=True)
+        for name in set(parity.HARNESS) | set(parity.RELEASE_TEST_FILES):
+            src = REPO_ROOT / "release" / name
+            if not src.is_file():
+                src = REPO_ROOT / name
+            (root / "release" / name).write_bytes(src.read_bytes())
+
+        (root / "scripts").mkdir(parents=True)
+        mirror_src = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
+        (root / "scripts" / "survivor_board_mirror.py").write_bytes(mirror_src.read_bytes())
+
+        (root / "staging-handoffs").mkdir(parents=True)
+        renewal_src = REPO_ROOT / "staging-handoffs" / "renew_dhan_token_only.py"
+        (root / "staging-handoffs" / "renew_dhan_token_only.py").write_bytes(renewal_src.read_bytes())
+
+        (root / "tests").mkdir(parents=True)
+        renewal_test_src = REPO_ROOT / "tests" / "test_renew_dhan_token_only.py"
+        (root / "tests" / "test_renew_dhan_token_only.py").write_bytes(renewal_test_src.read_bytes())
+
+        # Decoy credential, token cache, and unreviewed files that must NEVER be packaged.
+        (root / ".env").write_text("DHAN_ACCESS_TOKEN=SECRET\n", encoding="utf-8")
+        (root / "app" / ".env").write_text("DHAN_PIN=999999\n", encoding="utf-8")
+        (root / "app" / "dhan_token.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
+        (root / "staging-handoffs" / ".env").write_text("DHAN_TOTP_SECRET=SECRET\n", encoding="utf-8")
+        (root / "staging-handoffs" / "dhan_token.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
+        (root / "staging-handoffs" / "dhan_token_cache.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
+        (root / "staging-handoffs" / "unreviewed_helper.py").write_text("print('unreviewed')\n", encoding="utf-8")
+
+    def test_candidate_archive_includes_only_reviewed_renewal_script_no_credentials_or_cache(self):
+        expected_rel = "staging-handoffs/renew_dhan_token_only.py"
+        expected_bytes = (REPO_ROOT / expected_rel).read_bytes()
+
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            candidate_root = tmp_path / "candidate"
+            self._build_temp_candidate(candidate_root)
+            archive_path = tmp_path / "candidate-source.zip"
+
+            with patch.object(parity, "CANDIDATE", candidate_root):
+                source = parity.source_bundle(candidate_root, parity.CANDIDATE_MODULES)
+                runtime_only = parity.export_files(source, parity.CANDIDATE_MODULES, tests=False)
+                self.assertFalse(
+                    any(name.startswith("staging-handoffs/") for name in runtime_only),
+                    f"Runtime-only payload must not include staging-handoffs: {sorted(runtime_only)}",
+                )
+
+                payload = parity.export_files(source, parity.CANDIDATE_MODULES, tests=True)
+                parity.write_bundle(archive_path, "candidate", payload)
+
+            with ZipFile(archive_path) as archive:
+                names = sorted(archive.namelist())
+                handoff_entries = [name for name in names if name.startswith("staging-handoffs/")]
+                self.assertEqual(handoff_entries, [expected_rel])
+                self.assertEqual(archive.read(expected_rel), expected_bytes)
+
+                forbidden = (
+                    ".env",
+                    "app/.env",
+                    "app/dhan_token.json",
+                    "staging-handoffs/.env",
+                    "staging-handoffs/dhan_token.json",
+                    "staging-handoffs/dhan_token_cache.json",
+                    "staging-handoffs/unreviewed_helper.py",
+                )
+                for path in forbidden:
+                    self.assertNotIn(path, names)
+                self.assertFalse(
+                    any(
+                        name.endswith(".env") or "token.json" in name or "token_cache" in name
+                        for name in names
+                    ),
+                    f"Unexpected credential/cache artifact in archive: {names}",
+                )
+
+    def test_exported_renewal_tests_run_against_packaged_script(self):
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            candidate_root = tmp_path / "candidate"
+            self._build_temp_candidate(candidate_root)
+            archive_path = tmp_path / "candidate-source.zip"
+            extracted = tmp_path / "extracted"
+
+            with patch.object(parity, "CANDIDATE", candidate_root):
+                source = parity.source_bundle(candidate_root, parity.CANDIDATE_MODULES)
+                payload = parity.export_files(source, parity.CANDIDATE_MODULES, tests=True)
+                parity.write_bundle(archive_path, "candidate", payload)
+
+            with ZipFile(archive_path) as archive:
+                archive.extractall(extracted)
+
+            exported_test_path = extracted / "tests" / "test_renew_dhan_token_only.py"
+            self.assertTrue(exported_test_path.is_file())
+            spec = importlib.util.spec_from_file_location(
+                "exported_test_renew_dhan_token_only", exported_test_path
+            )
+            exported_mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(exported_mod)
+
+            self.assertEqual(exported_mod.REPO_ROOT.resolve(), extracted.resolve())
+            self.assertEqual(
+                exported_mod.SCRIPT_PATH.resolve(),
+                (extracted / "staging-handoffs" / "renew_dhan_token_only.py").resolve(),
+            )
+
+            suite = unittest.TestSuite([
+                exported_mod.RenewDhanTokenOnlyTests("test_pins_and_documentation_match_target_release"),
+                exported_mod.RenewDhanTokenOnlyTests(
+                    "test_offline_preflight_passes_with_tz_aware_floor_and_no_network"
+                ),
+            ])
+            result = unittest.TestResult()
+            suite.run(result)
+            self.assertEqual(result.testsRun, 2)
+            self.assertTrue(
+                result.wasSuccessful(),
+                f"Exported renewal tests failed: errors={result.errors}, failures={result.failures}",
+            )
+
+    def test_tampered_allowlisted_renewal_script_rejected_on_export_with_no_credentials_or_cache(self):
+        expected_rel = "staging-handoffs/renew_dhan_token_only.py"
+
+        with TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            candidate_root = tmp_path / "candidate"
+            self._build_temp_candidate(candidate_root)
+            tampered_path = candidate_root / expected_rel
+            tampered_path.write_bytes(tampered_path.read_bytes() + b"\n# tampered\n")
+            archive_path = tmp_path / "candidate-source.zip"
+
+            with patch.object(parity, "CANDIDATE", candidate_root):
+                source = parity.source_bundle(candidate_root, parity.CANDIDATE_MODULES)
+                runtime_only = parity.export_files(source, parity.CANDIDATE_MODULES, tests=False)
+                self.assertFalse(
+                    any(
+                        name.startswith("staging-handoffs/")
+                        or name.endswith(".env")
+                        or "token.json" in name
+                        or "token_cache" in name
+                        for name in runtime_only
+                    ),
+                    f"Runtime-only payload leaked handoff or credential/cache file: {sorted(runtime_only)}",
+                )
+
+                with self.assertRaises(ValueError) as ctx:
+                    payload = parity.export_files(source, parity.CANDIDATE_MODULES, tests=True)
+                    parity.write_bundle(archive_path, "candidate", payload)
+
+            self.assertIn(expected_rel, str(ctx.exception))
+            self.assertNotIn("SECRET", str(ctx.exception))
+            self.assertFalse(
+                archive_path.exists(),
+                "Tampered allowlisted script must fail before archive generation",
+            )
 
 
 if __name__ == "__main__":

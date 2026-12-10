@@ -224,7 +224,10 @@ class ExitInvalidation(fixtures.RestartMatrix):
                 self.write_state(dict(applied, active_trade=pending["active_trade"]))
                 self.sdk.reset_mock()
                 self.assertEqual(self.restart(), 0)
-                self.assertEqual(self.sdk.mock_calls, [])
+                self.assertEqual(
+                    [c[0] for c in self.sdk.mock_calls],
+                    ["get_positions", "get_order_list"],
+                )
                 self.assertEqual(self.state(), applied)
 
     def test_exact_match_preserves_zero_read_once_only_replay(self):
@@ -237,8 +240,16 @@ class ExitInvalidation(fixtures.RestartMatrix):
                 self.write_state(dict(self.state(), active_trade=self.active_trade))
             self.sdk.reset_mock()
             self.assertEqual(self.restart(), 0)
-            self.assertEqual(self.sdk.mock_calls, [])
+            self.assertEqual(
+                [c[0] for c in self.sdk.mock_calls],
+                ["get_positions", "get_order_list"],
+            )
             self.assert_closed(journal, -50)
+            self.sdk.reset_mock()
+            self.assertTrue(self.engine._finalize_closed_trade(
+                self.client(), self.engine.load_state(read_only=True),
+                self.active_trade, "RESTART_EXIT_RECOVERY", replay_only=True))
+            self.assertEqual(self.sdk.mock_calls, [])
 
 
 # Reuse setup helpers without running the inherited matrix in this mode.
