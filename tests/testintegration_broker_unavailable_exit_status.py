@@ -320,21 +320,58 @@ class BrokerUnavailableIntegrationTests(unittest.TestCase):
                     fake_target.write_text("#!/usr/bin/env bash\necho \"args:$*\"\nexit 42\n", encoding="utf-8")
                     fake_target.chmod(0o755)
                     stub_copy = root / name
-                    rewritten = original.replace(
-                        f'TARGET="/opt/data/Projects/Survivor-bot/scripts/{name}"',
-                        f'TARGET="{fake_target}"',
-                    )
-                    self.assertNotEqual(rewritten, original)
-                    stub_copy.write_text(rewritten, encoding="utf-8")
-                    stub_copy.chmod(0o755)
-                    proc = subprocess.run(
-                        ["bash", str(stub_copy), "--probe-arg"],
-                        capture_output=True,
-                        text=True,
-                        timeout=10,
-                    )
-                    self.assertEqual(proc.returncode, 42)
-                    self.assertIn("args:--probe-arg", proc.stdout)
+                    env = {
+                        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                        "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
+                    }
+                    default_target = f"/opt/data/Projects/Survivor-bot/scripts/{name}"
+                    literal_assign = f'TARGET="{default_target}"'
+                    env_override_assign = f'TARGET="${{SURVIVOR_TICK_TARGET:-{default_target}}}"'
+                    if literal_assign in original:
+                        rewritten = original.replace(literal_assign, f'TARGET="{fake_target}"', 1)
+                        self.assertNotEqual(rewritten, original)
+                        stub_copy.write_text(rewritten, encoding="utf-8")
+                        stub_copy.chmod(0o755)
+                        proc = subprocess.run(
+                            ["bash", str(stub_copy), "--probe-arg"],
+                            env=env,
+                            capture_output=True,
+                            text=True,
+                            timeout=10,
+                        )
+                        self.assertEqual(proc.returncode, 42)
+                        self.assertIn("args:--probe-arg", proc.stdout)
+                    elif env_override_assign in original:
+                        # 1. Real unmodified wrapper with env override (exact real wrapper semantics)
+                        proc_env = subprocess.run(
+                            ["bash", str(scripts_dir / name), "--probe-arg"],
+                            env={**env, "SURVIVOR_TICK_TARGET": str(fake_target)},
+                            capture_output=True,
+                            text=True,
+                            timeout=10,
+                        )
+                        self.assertEqual(proc_env.returncode, 42)
+                        self.assertIn("args:--probe-arg", proc_env.stdout)
+                        # 2. Default-target fallback path with SURVIVOR_TICK_TARGET unset
+                        rewritten = original.replace(
+                            env_override_assign,
+                            f'TARGET="${{SURVIVOR_TICK_TARGET:-{fake_target}}}"',
+                            1,
+                        )
+                        self.assertNotEqual(rewritten, original)
+                        stub_copy.write_text(rewritten, encoding="utf-8")
+                        stub_copy.chmod(0o755)
+                        proc_default = subprocess.run(
+                            ["bash", str(stub_copy), "--probe-arg"],
+                            env=env,
+                            capture_output=True,
+                            text=True,
+                            timeout=10,
+                        )
+                        self.assertEqual(proc_default.returncode, 42)
+                        self.assertIn("args:--probe-arg", proc_default.stdout)
+                    else:
+                        self.fail(f"Unexpected TARGET assignment format in {name}")
 
 
 if __name__ == "__main__":

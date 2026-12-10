@@ -173,22 +173,28 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                 src = REPO_ROOT / name
             (root / "release" / name).write_bytes(src.read_bytes())
 
-        (root / "scripts").mkdir(parents=True)
-        mirror_src = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
-        (root / "scripts" / "survivor_board_mirror.py").write_bytes(mirror_src.read_bytes())
-
-        (root / "staging-handoffs").mkdir(parents=True)
-        renewal_src = REPO_ROOT / "staging-handoffs" / "renew_dhan_token_only.py"
-        (root / "staging-handoffs" / "renew_dhan_token_only.py").write_bytes(renewal_src.read_bytes())
+        for rel in parity.SCRIPT_TEST_FILES:
+            src = REPO_ROOT / rel
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
 
         (root / "tests").mkdir(parents=True)
         renewal_test_src = REPO_ROOT / "tests" / "test_renew_dhan_token_only.py"
         (root / "tests" / "test_renew_dhan_token_only.py").write_bytes(renewal_test_src.read_bytes())
 
-        # Decoy credential, token cache, and unreviewed files that must NEVER be packaged.
+        # Decoy credential, token cache, watchdog URL, and unreviewed files that must NEVER be packaged.
         (root / ".env").write_text("DHAN_ACCESS_TOKEN=SECRET\n", encoding="utf-8")
+        (root / ".watchdog_ping_url").write_text("https://hc-ping.example.invalid/SECRET-WATCHDOG\n", encoding="utf-8")
         (root / "app" / ".env").write_text("DHAN_PIN=999999\n", encoding="utf-8")
+        (root / "app" / ".watchdog_ping_url").write_text(
+            "https://hc-ping.example.invalid/SECRET-WATCHDOG\n", encoding="utf-8"
+        )
         (root / "app" / "dhan_token.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
+        (root / "scripts" / ".watchdog_ping_url").write_text(
+            "https://hc-ping.example.invalid/SECRET-WATCHDOG\n", encoding="utf-8"
+        )
+        (root / "scripts" / "unreviewed_watchdog.sh").write_text("#!/bin/bash\necho unreviewed\n", encoding="utf-8")
         (root / "staging-handoffs" / ".env").write_text("DHAN_TOTP_SECRET=SECRET\n", encoding="utf-8")
         (root / "staging-handoffs" / "dhan_token.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
         (root / "staging-handoffs" / "dhan_token_cache.json").write_text('{"access_token":"SECRET"}\n', encoding="utf-8")
@@ -197,6 +203,7 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
     def test_candidate_archive_includes_only_reviewed_renewal_script_no_credentials_or_cache(self):
         expected_rel = "staging-handoffs/renew_dhan_token_only.py"
         expected_bytes = (REPO_ROOT / expected_rel).read_bytes()
+        expected_scripts = sorted(rel for rel in parity.SCRIPT_TEST_FILES if rel.startswith("scripts/"))
 
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -208,8 +215,11 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                 source = parity.source_bundle(candidate_root, parity.CANDIDATE_MODULES)
                 runtime_only = parity.export_files(source, parity.CANDIDATE_MODULES, tests=False)
                 self.assertFalse(
-                    any(name.startswith("staging-handoffs/") for name in runtime_only),
-                    f"Runtime-only payload must not include staging-handoffs: {sorted(runtime_only)}",
+                    any(
+                        name.startswith("staging-handoffs/") or name.startswith("scripts/")
+                        for name in runtime_only
+                    ),
+                    f"Runtime-only payload must not include staging-handoffs or scripts: {sorted(runtime_only)}",
                 )
 
                 payload = parity.export_files(source, parity.CANDIDATE_MODULES, tests=True)
@@ -221,10 +231,19 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                 self.assertEqual(handoff_entries, [expected_rel])
                 self.assertEqual(archive.read(expected_rel), expected_bytes)
 
+                script_entries = [name for name in names if name.startswith("scripts/")]
+                self.assertEqual(script_entries, expected_scripts)
+                for rel in expected_scripts:
+                    self.assertEqual(archive.read(rel), (REPO_ROOT / rel).read_bytes())
+
                 forbidden = (
                     ".env",
+                    ".watchdog_ping_url",
                     "app/.env",
+                    "app/.watchdog_ping_url",
                     "app/dhan_token.json",
+                    "scripts/.watchdog_ping_url",
+                    "scripts/unreviewed_watchdog.sh",
                     "staging-handoffs/.env",
                     "staging-handoffs/dhan_token.json",
                     "staging-handoffs/dhan_token_cache.json",
@@ -234,7 +253,10 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                     self.assertNotIn(path, names)
                 self.assertFalse(
                     any(
-                        name.endswith(".env") or "token.json" in name or "token_cache" in name
+                        name.endswith(".env")
+                        or "token.json" in name
+                        or "token_cache" in name
+                        or "watchdog_ping_url" in name
                         for name in names
                     ),
                     f"Unexpected credential/cache artifact in archive: {names}",
@@ -301,12 +323,14 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                 self.assertFalse(
                     any(
                         name.startswith("staging-handoffs/")
+                        or name.startswith("scripts/")
                         or name.endswith(".env")
                         or "token.json" in name
                         or "token_cache" in name
+                        or "watchdog_ping_url" in name
                         for name in runtime_only
                     ),
-                    f"Runtime-only payload leaked handoff or credential/cache file: {sorted(runtime_only)}",
+                    f"Runtime-only payload leaked handoff, script, or credential/cache file: {sorted(runtime_only)}",
                 )
 
                 with self.assertRaises(ValueError) as ctx:
