@@ -14,8 +14,10 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
+import threading
 from types import SimpleNamespace
 
 
@@ -98,8 +100,148 @@ def build(local_python, fresh):
                       "python": sys.version.split()[0], "installed_distributions": dependencies}))
 
 
+_LANDLOCK_CREATE_RULESET_VERSION = 1 << 0
+_LANDLOCK_RULE_PATH_BENEATH = 1
+_PR_SET_NO_NEW_PRIVS = 38
+
+_LL_FS_EXECUTE = 1 << 0
+_LL_FS_WRITE_FILE = 1 << 1
+_LL_FS_READ_FILE = 1 << 2
+_LL_FS_READ_DIR = 1 << 3
+_LL_FS_REMOVE_DIR = 1 << 4
+_LL_FS_REMOVE_FILE = 1 << 5
+_LL_FS_MAKE_CHAR = 1 << 6
+_LL_FS_MAKE_DIR = 1 << 7
+_LL_FS_MAKE_REG = 1 << 8
+_LL_FS_MAKE_SOCK = 1 << 9
+_LL_FS_MAKE_FIFO = 1 << 10
+_LL_FS_MAKE_BLOCK = 1 << 11
+_LL_FS_MAKE_SYM = 1 << 12
+_LL_FS_REFER = 1 << 13
+_LL_FS_TRUNCATE = 1 << 14
+
+
+class _LandlockRulesetAttr(ctypes.Structure):
+    _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+
+
+class _LandlockPathBeneathAttr(ctypes.Structure):
+    _layout_ = "ms"
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+def confine_filesystem(scratch_root, *, libseccomp=None, allow_shm=False):
+    """Confine this process and all child processes to scratch_root via Linux Landlock."""
+    scratch = Path(scratch_root).resolve()
+    require(scratch.is_dir(), f"Scratch root does not exist: {scratch}")
+
+    seccomp = libseccomp if libseccomp is not None else ctypes.CDLL("libseccomp.so.2")
+    seccomp.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    sys_create = seccomp.seccomp_syscall_resolve_name(b"landlock_create_ruleset")
+    sys_add = seccomp.seccomp_syscall_resolve_name(b"landlock_add_rule")
+    sys_restrict = seccomp.seccomp_syscall_resolve_name(b"landlock_restrict_self")
+    require(min(sys_create, sys_add, sys_restrict) >= 0, "Landlock syscalls unavailable")
+
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+    libc.prctl.restype = ctypes.c_int
+
+    abi = libc.syscall(ctypes.c_long(sys_create), ctypes.c_void_p(0), ctypes.c_size_t(0),
+                       ctypes.c_uint32(_LANDLOCK_CREATE_RULESET_VERSION))
+    require(abi >= 1, f"Landlock unavailable (errno={ctypes.get_errno()})")
+
+    handled = (
+        _LL_FS_EXECUTE | _LL_FS_WRITE_FILE | _LL_FS_READ_FILE | _LL_FS_READ_DIR
+        | _LL_FS_REMOVE_DIR | _LL_FS_REMOVE_FILE | _LL_FS_MAKE_CHAR | _LL_FS_MAKE_DIR
+        | _LL_FS_MAKE_REG | _LL_FS_MAKE_SOCK | _LL_FS_MAKE_FIFO | _LL_FS_MAKE_BLOCK
+        | _LL_FS_MAKE_SYM
+    )
+    if abi >= 2:
+        handled |= _LL_FS_REFER
+    if abi >= 3:
+        handled |= _LL_FS_TRUNCATE
+
+    file_mask = _LL_FS_EXECUTE | _LL_FS_WRITE_FILE | _LL_FS_READ_FILE | (_LL_FS_TRUNCATE if abi >= 3 else 0)
+    ro_exec_dir = _LL_FS_EXECUTE | _LL_FS_READ_FILE | _LL_FS_READ_DIR
+    ro_dir = _LL_FS_READ_FILE | _LL_FS_READ_DIR
+    dev_null_access = _LL_FS_READ_FILE | _LL_FS_WRITE_FILE | (_LL_FS_TRUNCATE if abi >= 3 else 0)
+
+    attr = _LandlockRulesetAttr(handled_access_fs=handled)
+    ruleset_fd = libc.syscall(
+        ctypes.c_long(sys_create),
+        ctypes.byref(attr),
+        ctypes.c_size_t(ctypes.sizeof(attr)),
+        ctypes.c_uint32(0),
+    )
+    require(ruleset_fd >= 0, f"Cannot create Landlock ruleset (errno={ctypes.get_errno()})")
+
+    def allow(path, access, *, required=False):
+        target = Path(path)
+        if not target.exists():
+            require(not required, f"Missing required Landlock path: {target}")
+            return
+        fd = os.open(str(target), os.O_PATH | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            effective = access if stat.S_ISDIR(st.st_mode) else (access & file_mask)
+            rule = _LandlockPathBeneathAttr(allowed_access=effective, parent_fd=fd)
+            rc = libc.syscall(
+                ctypes.c_long(sys_add),
+                ctypes.c_int(ruleset_fd),
+                ctypes.c_int(_LANDLOCK_RULE_PATH_BENEATH),
+                ctypes.byref(rule),
+                ctypes.c_uint32(0),
+            )
+            require(rc == 0, f"Cannot add Landlock rule for {target} (errno={ctypes.get_errno()})")
+        finally:
+            os.close(fd)
+
+    try:
+        # Full read/write/exec/create/remove/refer/truncate strictly inside scratch_root.
+        allow(scratch, handled, required=True)
+        # Read+exec only for system binaries/libraries and the base Python installation.
+        for ro_exec_path in (Path("/usr"), Path(sys.base_prefix).resolve()):
+            allow(ro_exec_path, ro_exec_dir, required=True)
+        for legacy_dir in (Path("/bin"), Path("/lib"), Path("/lib64")):
+            if legacy_dir.exists() and not legacy_dir.is_symlink():
+                allow(legacy_dir, ro_exec_dir)
+        # Minimal read-only runtime metadata in /etc (never /etc/shadow, /etc/ssh, /opt/data, /home, /root, /tmp).
+        for etc_path in (
+            "/etc/ld.so.cache",
+            "/etc/ld.so.conf",
+            "/etc/ld.so.conf.d",
+            "/etc/localtime",
+            "/etc/nsswitch.conf",
+            "/etc/passwd",
+            "/etc/group",
+        ):
+            allow(etc_path, ro_dir)
+        # Minimal /dev and /proc/self entries needed by Python, bash redirection, and fd readlink.
+        allow("/dev/null", dev_null_access, required=True)
+        allow("/dev/urandom", _LL_FS_READ_FILE)
+        allow("/dev/zero", _LL_FS_READ_FILE)
+        allow("/proc/self", ro_dir, required=True)
+        if allow_shm:
+            # Parent Python runner only: allow POSIX sem_open (/dev/shm) for multiprocessing.SemLock.
+            # Spawned /bin/bash children stack a second Landlock layer with allow_shm=False.
+            shm_access = _LL_FS_READ_FILE | _LL_FS_WRITE_FILE | _LL_FS_MAKE_REG | _LL_FS_REMOVE_FILE
+            if abi >= 3:
+                shm_access |= _LL_FS_TRUNCATE
+            allow("/dev/shm", shm_access)
+
+        require(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0,
+                f"Cannot set PR_SET_NO_NEW_PRIVS (errno={ctypes.get_errno()})")
+        require(libc.syscall(ctypes.c_long(sys_restrict), ctypes.c_int(ruleset_fd), ctypes.c_uint32(0)) == 0,
+                f"Cannot enforce Landlock ruleset (errno={ctypes.get_errno()})")
+    finally:
+        os.close(ruleset_fd)
+    return int(abi)
+
+
 def isolate(fresh):
-    """Deny sockets in native code as well as Python before importing app code."""
+    """Deny sockets and confine filesystem to scratch in native code as well as Python before importing app code."""
     require(sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode,
             "Run with -I -B -S")
     require(Path(sys.executable).parent.parent == fresh and fresh.is_relative_to(ROOT),
@@ -128,12 +270,71 @@ def isolate(fresh):
     else:
         raise RuntimeError("Kernel socket denial failed")
 
+    abi = confine_filesystem(ROOT, libseccomp=lib, allow_shm=True)
+    for probe in (ROOT.parent / f".landlock-probe-{os.getpid()}", Path(f"/tmp/.landlock-probe-{os.getpid()}")):
+        try:
+            fd = os.open(str(probe), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except PermissionError:
+            pass
+        else:
+            os.close(fd)
+            probe.unlink(missing_ok=True)
+            raise RuntimeError(f"Kernel filesystem write denial failed for {probe}")
+    try:
+        fd = os.open(str(ROOT.parent), os.O_RDONLY)
+    except PermissionError:
+        pass
+    else:
+        os.close(fd)
+        raise RuntimeError("Kernel filesystem read denial failed for parent directory")
+    print(f"Kernel filesystem confinement verified (Landlock ABI v{abi})")
+
     # No caller credentials, user site, installed .pth execution or external launchers.
     os.environ.clear()
     os.environ.update(isolated_env(ROOT))
     os.chdir(ROOT)
     site = fresh / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
     sys.path.extend([str(APP), str(site)])
+
+    # Enforce strict child-side Landlock (no /dev/shm) on every allowed tick wrapper subprocess.
+    # A single-use thread-local audit token is armed ONLY around _ConfinedPopen's super __init__
+    # so base subprocess.Popen (or subclasses) cannot reach the audit allowlist unconfined.
+    base_popen = subprocess.Popen
+    _confined_popen_state = threading.local()
+
+    class _ConfinedPopen(base_popen):
+        def __init__(self, args, *pargs, **kwargs):
+            cmd = list(args) if isinstance(args, (list, tuple)) else None
+            allowed_tick = (
+                type(self) is _ConfinedPopen
+                and cmd is not None
+                and cmd[:2] == ["/bin/bash", str(ROOT / "scripts/survivor_tick.sh")]
+            )
+            if allowed_tick:
+                if len(pargs) >= 6:
+                    user_preexec = pargs[5]
+                else:
+                    user_preexec = kwargs.get("preexec_fn")
+
+                def _confine_child():
+                    confine_filesystem(ROOT, allow_shm=False)
+                    if user_preexec is not None:
+                        user_preexec()
+
+                if len(pargs) >= 6:
+                    pargs = (*pargs[:5], _confine_child, *pargs[6:])
+                else:
+                    kwargs["preexec_fn"] = _confine_child
+
+                _confined_popen_state.allowed_cmd = tuple(cmd)
+                try:
+                    base_popen.__init__(self, args, *pargs, **kwargs)
+                finally:
+                    _confined_popen_state.allowed_cmd = None
+            else:
+                base_popen.__init__(self, args, *pargs, **kwargs)
+
+    subprocess.Popen = _ConfinedPopen
 
     def audit(event, args):
         if event == "open" and not isinstance(args[0], int):
@@ -149,7 +350,17 @@ def isolate(fresh):
                 if not Path(name).resolve().is_relative_to(ROOT):
                     raise PermissionError("Mutation outside scratch denied")
         if event in {"subprocess.Popen", "os.posix_spawn"} and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
-            return  # Existing dead-owner test; seccomp is inherited.
+            return  # Existing dead-owner test; seccomp and Landlock are kernel-inherited.
+        if (
+            event == "subprocess.Popen"
+            and args[0] == "/bin/bash"
+            and isinstance(args[1], (list, tuple))
+            and list(args[1][:2]) == ["/bin/bash", str(ROOT / "scripts/survivor_tick.sh")]
+        ):
+            token = getattr(_confined_popen_state, "allowed_cmd", None)
+            _confined_popen_state.allowed_cmd = None
+            if token is not None and tuple(args[1]) == token:
+                return  # Packaged tick wrapper tests; seccomp socket denial and strict Landlock (no /dev/shm) are kernel-enforced in child.
         if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"}:
             raise PermissionError("External process denied")
     sys.addaudithook(audit)
