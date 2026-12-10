@@ -764,26 +764,48 @@
       "scopes": {
         "<module>": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d",
+              "deployed": "618a261c570167a19e478ad3b04e33233ed40a4a33f5b03bbf1ceba9888a1802"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Module-level spacing adjustment for the new _verify_broker_available_after_replay helper in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Module-level spacing adjustment for the new _verify_broker_available_after_replay helper in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d",
-            "deployed": "618a261c570167a19e478ad3b04e33233ed40a4a33f5b03bbf1ceba9888a1802"
+            "candidate": "9286b8a4cfaf3f89ef4af6502d5670a46feaae25ae29be4032e4f4ae8f268e57",
+            "deployed": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "SurvivorDhanClient.fetch_candles": {
@@ -1580,26 +1602,55 @@
         },
         "_tick_with_state": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de",
+              "deployed": "fe3fffb2fb510670fb210dcac9f785af278156c5bbba39aaf6be819d40bba017"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable",
+            "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Returns non-zero on CachedTokenUnavailable, verifies read-only broker flat state after local exit replay (alerting STATE MISMATCH if not flat or exiting non-zero if unavailable), and documents DEAD_COMA short-circuit in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Returns non-zero on CachedTokenUnavailable, verifies read-only broker flat state after local exit replay (alerting STATE MISMATCH if not flat or exiting non-zero if unavailable), and documents DEAD_COMA short-circuit in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de",
-            "deployed": "fe3fffb2fb510670fb210dcac9f785af278156c5bbba39aaf6be819d40bba017"
+            "candidate": "06e3845ecbb36e256d5d2a5f1592d884c9c9d61639a8e27890c42e4e45cc1f00",
+            "deployed": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "_tick_with_state._scan_index": {
@@ -1698,6 +1749,24 @@
             "optimized_main_signoff"
           ]
         },
+        "_verify_broker_available_after_replay": {
+          "decision": "intentional",
+          "qa": [
+            "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available"
+          ],
+          "rationale": "Adds bounded read-only post-replay broker availability and flat-book check returning flat, not_flat, or unavailable (fail-closed) in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Adds bounded read-only post-replay broker availability and flat-book check returning flat, not_flat, or unavailable (fail-closed) in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "sha256": {
+            "candidate": "22c5029c6d85005a3b70f69a937b37b2e27bcf4c669da08d9446e74072988dab",
+            "deployed": null
+          },
+          "sources": [
+            "broker_unavailable_exit_status_owner_signoff"
+          ]
+        },
         "acquire_engine_lock": {
           "decision": "intentional",
           "qa": [
@@ -1748,26 +1817,48 @@
         },
         "cmd_status": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d",
+              "deployed": "41cf23e9bb0d9205d2fc39305d7b60f7d690a7bb3b205f429d825d73f9a557c3"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Returns integer exit code 1 on CachedTokenUnavailable (STATUS UNAVAILABLE) and 0 on DEAD_COMA, death-floor breach, or normal status output in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Returns integer exit code 1 on CachedTokenUnavailable (STATUS UNAVAILABLE) and 0 on DEAD_COMA, death-floor breach, or normal status output in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d",
-            "deployed": "41cf23e9bb0d9205d2fc39305d7b60f7d690a7bb3b205f429d825d73f9a557c3"
+            "candidate": "523e2e381eed7f55a537aaf027200e402a00ca0ed3090d2c00a581097c54c708",
+            "deployed": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "compute_indicators": {
@@ -1868,26 +1959,53 @@
         },
         "main": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96",
+              "deployed": "0494d027f2770d309f3f4d5ea07a40c8a469919dfabce8fbb81ba8b154ca0395"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Propagates cmd_status return code from main() so broker-unavailable status invocations exit non-zero in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Propagates cmd_status return code from main() so broker-unavailable status invocations exit non-zero in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96",
-            "deployed": "0494d027f2770d309f3f4d5ea07a40c8a469919dfabce8fbb81ba8b154ca0395"
+            "candidate": "fd16401e4751e2cca53e1ddac98aaa6f44604a2245153ac46b898ef3427b830f",
+            "deployed": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "monitor_active_trade_loop": {
@@ -2084,8 +2202,8 @@
         }
       },
       "source_sha256": {
-        "candidate": "4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b",
-        "deployed": "56f15967aa19603f86ad98069af1f887acad9cc77c0218d8ee5191c38cc02b31"
+        "candidate": "55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be",
+        "deployed": "4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b"
       }
     },
     "app/verified_exit.py": {
@@ -2322,6 +2440,108 @@
     }
   },
   "qa": {
+    "test_broker_unavailable_exit_status.test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies armed tick without an active trade exits non-zero with TICK UNAVAILABLE and performs no state, ledger, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable": {
+      "assertion": "Verifies armed tick preserves entry protection alert while exiting non-zero on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero": {
+      "assertion": "Verifies armed tick persists local replay state, makes no broker order writes, and exits non-zero with TICK UNAVAILABLE when post-replay read-only broker checks fail under a valid cached token.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available": {
+      "assertion": "Verifies armed tick exits zero after durable local exit replay when read-only broker checks confirm flat positions and no working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero": {
+      "assertion": "Verifies armed tick alerts STATE MISMATCH and exits non-zero without broker writes when post-replay broker reads show live exposure or working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable": {
+      "assertion": "Verifies armed tick persists durable local exit replay and exits non-zero with TICK UNAVAILABLE when broker client construction fails.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies armed tick with a non-pending active trade exits non-zero with TICK UNAVAILABLE and performs no state, ledger, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls": {
+      "assertion": "Verifies DEAD_COMA status and read-only tick short-circuit with exit 0 without inducing broker calls.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_dead_coma_short_circuit_does_not_induce_broker_calls"
+    },
+    "test_broker_unavailable_exit_status.test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies disarmed tick exits non-zero with TICK UNAVAILABLE and performs no lock, state, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed": {
+      "assertion": "Verifies __main__ armed tick replay fails closed with exit 1 and TICK UNAVAILABLE on malformed broker position payloads.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay alerts STATE MISMATCH and exits non-zero when post-replay SDK reads report exposure or working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay exits non-zero when post-replay SDK read fails under a valid cached token.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero": {
+      "assertion": "Verifies __main__ armed tick replay exits zero when post-replay SDK reads confirm flat positions and no working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay with expired token persists flat state and exits non-zero.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero": {
+      "assertion": "Verifies app/survivor_engine.py __main__ entrypoint exits non-zero across status, tick, premarket, reconcile, and flatten when broker is unavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies status CLI exits non-zero with STATUS UNAVAILABLE and no state or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_status_cli_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable": {
+      "assertion": "Verifies _verify_broker_available_after_replay returns flat, not_flat, or unavailable across empty/zero books, live exposure/working orders, and broker/payload errors.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable"
+    },
     "test_entry_protection.test_call_tick_entry_stop_and_trail_use_contract_metadata": {
       "assertion": "Verifies entry protection cancel/stop handling and contract metadata.",
       "path": "tests/test_entry_protection.py",
@@ -2559,6 +2779,14 @@
   },
   "schema_version": 1,
   "sources": {
+    "broker_unavailable_exit_status_owner_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-10",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "83ffaf9",
+      "evidence": "Repo owner (Vishal) explicitly signed off PR #50 app/survivor_engine.py at exact sha256 55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be (5 changed scopes: <module>, _tick_with_state, _verify_broker_available_after_replay, cmd_status, main) vs deployed baseline b2e1509 (4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b) in https://github.com/vishalpentakota/survivor-bot/pull/50#issuecomment-7574565233 on 2026-12-10.",
+      "pr_comment_url": "https://github.com/vishalpentakota/survivor-bot/pull/50#issuecomment-7574565233"
+    },
     "optimized_main_signoff": {
       "approved_by": "repo owner",
       "approved_date": "2026-12-05",
