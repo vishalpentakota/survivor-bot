@@ -19,6 +19,7 @@ from pathlib import Path
 import socket
 import sys
 import tempfile
+import time
 from types import ModuleType, SimpleNamespace
 import marshal
 import struct
@@ -153,6 +154,8 @@ class RenewDhanTokenOnlyTests(unittest.TestCase):
         os.environ.pop("SURVIVOR_LIVE_TRADING", None)
         for key in ("DHAN_CLIENT_ID", "DHAN_PIN", "DHAN_TOTP", "DHAN_ACCESS_TOKEN"):
             os.environ.pop(key, None)
+        os.environ["TZ"] = "UTC"
+        time.tzset()
         for name in ("dhan_broker", "cloud_guard", "verified_exit"):
             sys.modules.pop(name, None)
 
@@ -169,6 +172,7 @@ class RenewDhanTokenOnlyTests(unittest.TestCase):
         logging.disable(self._saved_logging_disable)
         os.environ.clear()
         os.environ.update(self._saved_env)
+        time.tzset()
         sys.path[:] = self._saved_sys_path
         for name, mod in self._saved_modules.items():
             if mod is None:
@@ -266,6 +270,7 @@ class RenewDhanTokenOnlyTests(unittest.TestCase):
         self.assertIn("three", doc)
         self.assertIn("post", doc)
         self.assertIn("never auto-rerun", doc)
+        self.assertIn("tz=utc", doc)
 
     def test_offline_preflight_passes_with_tz_aware_floor_and_no_network(self):
         mod = _load_script_module()
@@ -1083,6 +1088,581 @@ class RenewDhanTokenOnlyTests(unittest.TestCase):
             saved = json.loads((app / ".dhan_token_state.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["access_token"], DUMMY_NEW_TOKEN)
             self._assert_no_secret_leak(out, err)
+
+    @contextmanager
+    def _with_tz(self, tz_name):
+        had_tz = "TZ" in os.environ
+        prev_tz = os.environ.get("TZ")
+        if tz_name is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = tz_name
+        time.tzset()
+        try:
+            yield
+        finally:
+            if had_tz:
+                os.environ["TZ"] = prev_tz
+            else:
+                os.environ.pop("TZ", None)
+            time.tzset()
+
+    def test_non_utc_tz_naive_cached_and_minted_expiry_0200_cannot_pass_0930z_floor(self):
+        """Regression for #48: under TZ=Etc/GMT+12 (UTC-12), a naive cached or
+        minted 02:00 expiry must never be shifted +12h to 14:00Z and pass a
+        09:30Z operator floor. Positive-offset non-UTC TZs (e.g. Asia/Kolkata)
+        must also fail closed before calling the pinned broker's local
+        datetime.now() renewal path.
+        """
+        mod = _load_script_module()
+        floor_arg = "2026-12-09T09:30:00Z"
+        floor_utc = datetime(2026, 12, 9, 9, 30, 0, tzinfo=timezone.utc)
+        naive_0200 = "2026-12-09T02:00:00"
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"accessToken": DUMMY_NEW_TOKEN}
+
+        fake_pyotp = SimpleNamespace(TOTP=lambda secret: SimpleNamespace(now=lambda: "123456"))
+
+        # 1) Under TZ=Etc/GMT+12, naive cached 02:00 must be rejected (never shifted to 14:00Z > 09:30Z).
+        with self._with_tz("Etc/GMT+12"):
+            with self._isolated_tree(
+                cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": naive_0200}
+            ) as (_live, app, _jobs_path):
+                state_path = app / ".dhan_token_state.json"
+                with self.assertRaises(RuntimeError) as ctx:
+                    mod.read_cached_expiry(state_path)
+                msg = str(ctx.exception).lower()
+                self.assertIn("naive", msg)
+                self.assertIn("utc", msg)
+
+            # Explicit tz-aware cached expiry and operator floor still work unambiguously under Etc/GMT+12.
+            with self._isolated_tree(
+                cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": "2026-12-09T02:00:00Z"}
+            ) as (live, app, jobs_path):
+                state_path = app / ".dhan_token_state.json"
+                self.assertEqual(
+                    mod.read_cached_expiry(state_path),
+                    datetime(2026, 12, 9, 2, 0, 0, tzinfo=timezone.utc),
+                )
+                self.assertEqual(mod.parse_expiry_floor(floor_arg), floor_utc)
+                self.assertEqual(
+                    mod.parse_expiry_floor("2026-12-09T15:00:00+05:30"),
+                    floor_utc,
+                )
+                rc, out, err = self._run_cli(
+                    mod,
+                    ["--expiry-floor", floor_arg],
+                    live=live,
+                    app=app,
+                    jobs_path=jobs_path,
+                )
+                self.assertEqual(rc, 0, msg=f"offline preflight failed under Etc/GMT+12: err={err}")
+                self.assertIn("OFFLINE PREFLIGHT PASS", out)
+
+            # 2) Under TZ=Etc/GMT+12, a naive minted expiry 02:00 (from local datetime.now()=03:00 + 23h)
+            # must NOT pass a 09:30Z operator floor and must fail closed without making any auth POST.
+            for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                sys.modules.pop(name, None)
+
+            posts_gmt12 = []
+
+            def spy_post_gmt12(url, params=None, timeout=None):
+                posts_gmt12.append((url, timeout))
+                return FakeResponse()
+
+            fixed_now_local_gmt12 = datetime(2026, 12, 8, 3, 0, 0)  # +23h => naive 2026-12-09T02:00:00
+            fixed_now_utc = datetime(2026, 12, 8, 15, 0, 0, tzinfo=timezone.utc)
+
+            class FrozenGmt12Datetime(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return fixed_now_utc.astimezone(tz) if tz is not None else fixed_now_local_gmt12
+
+            with self._isolated_tree() as (live, app, jobs_path):
+                orig_preflight = mod.preflight
+
+                def patched_preflight():
+                    mgr_cls, policy = orig_preflight()
+                    sys.modules["dhan_broker"].datetime = FrozenGmt12Datetime
+                    return mgr_cls, policy
+
+                with (
+                    patch.dict(
+                        sys.modules,
+                        {"requests": SimpleNamespace(post=spy_post_gmt12), "pyotp": fake_pyotp},
+                    ),
+                    patch.object(mod, "_now_utc", return_value=fixed_now_utc),
+                    patch.object(mod, "preflight", side_effect=patched_preflight),
+                ):
+                    rc, out, err = self._run_cli(
+                        mod,
+                        ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                        live=live,
+                        app=app,
+                        jobs_path=jobs_path,
+                    )
+
+                self.assertEqual(
+                    rc,
+                    1,
+                    msg=f"TZ=Etc/GMT+12 naive 02:00 expiry falsely passed 09:30Z floor (out={out!r})",
+                )
+                self.assertEqual(out, "")
+                self.assertIn("TOKEN RENEWAL FAILED", err)
+                self.assertEqual(posts_gmt12, [], "Non-UTC renewal must fail closed before auth POST")
+                self._assert_no_secret_leak(out, err)
+
+        # 3) Under positive-offset non-UTC TZ (Asia/Kolkata, +05:30), local datetime.now() + 23h
+        # would mint naive 19:30 (actually 14:00Z), which must also fail closed before auth POST.
+        with self._with_tz("Asia/Kolkata"):
+            for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                sys.modules.pop(name, None)
+
+            posts_ist = []
+
+            def spy_post_ist(url, params=None, timeout=None):
+                posts_ist.append((url, timeout))
+                return FakeResponse()
+
+            fixed_now_local_ist = datetime(2026, 12, 8, 20, 30, 0)  # +23h => naive 2026-12-09T19:30:00 (14:00Z)
+            fixed_now_utc = datetime(2026, 12, 8, 15, 0, 0, tzinfo=timezone.utc)
+
+            class FrozenIstDatetime(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return fixed_now_utc.astimezone(tz) if tz is not None else fixed_now_local_ist
+
+            with self._isolated_tree() as (live, app, jobs_path):
+                orig_preflight = mod.preflight
+
+                def patched_preflight_ist():
+                    mgr_cls, policy = orig_preflight()
+                    sys.modules["dhan_broker"].datetime = FrozenIstDatetime
+                    return mgr_cls, policy
+
+                with (
+                    patch.dict(
+                        sys.modules,
+                        {"requests": SimpleNamespace(post=spy_post_ist), "pyotp": fake_pyotp},
+                    ),
+                    patch.object(mod, "_now_utc", return_value=fixed_now_utc),
+                    patch.object(mod, "preflight", side_effect=patched_preflight_ist),
+                ):
+                    rc, out, err = self._run_cli(
+                        mod,
+                        ["--expiry-floor", "2026-12-09T18:00:00Z", "--execute-qa-approved"],
+                        live=live,
+                        app=app,
+                        jobs_path=jobs_path,
+                    )
+
+                self.assertEqual(rc, 1, msg=f"TZ=Asia/Kolkata renewal should fail closed (out={out!r})")
+                self.assertEqual(out, "")
+                self.assertIn("TOKEN RENEWAL FAILED", err)
+                self.assertEqual(posts_ist, [], "Non-UTC renewal must fail closed before auth POST")
+                self._assert_no_secret_leak(out, err)
+
+        # 4) Under TZ=UTC, naive 02:00 is normalized as 02:00Z and fails the 09:30Z floor,
+        # while naive 14:00 (minted at 15:00Z + 23h) passes the 09:30Z floor.
+        with self._with_tz("UTC"):
+            with self._isolated_tree(
+                cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": naive_0200}
+            ) as (_live, app, _jobs_path):
+                self.assertEqual(
+                    mod.read_cached_expiry(app / ".dhan_token_state.json"),
+                    datetime(2026, 12, 9, 2, 0, 0, tzinfo=timezone.utc),
+                )
+
+            for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                sys.modules.pop(name, None)
+
+            fixed_now_utc_pass = datetime(2026, 12, 8, 15, 0, 0, tzinfo=timezone.utc)
+            fixed_now_naive_pass = datetime(2026, 12, 8, 15, 0, 0)  # +23h => 2026-12-09T14:00:00Z > 09:30Z
+
+            class FrozenUtcDatetime(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return fixed_now_utc_pass.astimezone(tz) if tz is not None else fixed_now_naive_pass
+
+            with self._isolated_tree(
+                cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": naive_0200}
+            ) as (live, app, jobs_path):
+                orig_preflight = mod.preflight
+
+                def patched_preflight_utc():
+                    mgr_cls, policy = orig_preflight()
+                    sys.modules["dhan_broker"].datetime = FrozenUtcDatetime
+                    return mgr_cls, policy
+
+                with (
+                    patch.dict(
+                        sys.modules,
+                        {"requests": SimpleNamespace(post=lambda *a, **kw: FakeResponse()), "pyotp": fake_pyotp},
+                    ),
+                    patch.object(mod, "_now_utc", return_value=fixed_now_utc_pass),
+                    patch.object(mod, "preflight", side_effect=patched_preflight_utc),
+                ):
+                    rc, out, err = self._run_cli(
+                        mod,
+                        ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                        live=live,
+                        app=app,
+                        jobs_path=jobs_path,
+                    )
+
+                self.assertEqual(rc, 0, msg=f"TZ=UTC valid renewal unexpectedly failed: err={err}")
+                self.assertIn("TOKEN RENEWED", out)
+                self.assertEqual(err, "")
+                self._assert_no_secret_leak(out, err)
+
+    def test_winter_london_dst_transition_and_unset_tz_refuse_execute_and_naive_utc(self):
+        """Regression for #48 review BLOCK:
+        - Winter Europe/London (UTC+0 at now and +23h, but DST-transitioning later)
+          must NOT be accepted as fixed UTC for execute or naive UTC reinterpretation.
+        - A POSIX DST-transition zone that is UTC+0 in winter (UTC0BST,M3.5.0/1,M10.5.0)
+          must also be rejected.
+        - Unset TZ (even when host default is UTC) and empty TZ must be rejected;
+          operator must explicitly set fixed UTC (TZ=UTC or TZ=Etc/UTC).
+        - Offline preflight without --execute-qa-approved still works under all of them
+          with an explicit timezone-aware --expiry-floor.
+        """
+        mod = _load_script_module()
+        winter_ref_utc = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+        winter_ref_naive = datetime(2026, 12, 9, 12, 0, 0)
+        floor_arg = "2026-12-09T18:00:00Z"
+        naive_cached = "2026-12-09T02:00:00"
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"accessToken": DUMMY_NEW_TOKEN}
+
+        fake_pyotp = SimpleNamespace(TOTP=lambda secret: SimpleNamespace(now=lambda: "123456"))
+
+        class FrozenWinterDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return winter_ref_utc.astimezone(tz) if tz is not None else winter_ref_naive
+
+        disallowed_tzs = [
+            ("winter_europe_london", "Europe/London"),
+            ("posix_utc_dst_transition", "UTC0BST,M3.5.0/1,M10.5.0"),
+            ("unset_tz_host_default", None),
+            ("empty_tz", ""),
+        ]
+
+        for label, tz_val in disallowed_tzs:
+            with self._with_tz(tz_val):
+                self.assertFalse(
+                    mod._is_utc_local_tz(winter_ref_utc),
+                    msg=f"{label} ({tz_val!r}) must not pass _is_utc_local_tz",
+                )
+
+                # Naive cached expiry must not be reinterpreted as UTC.
+                with self._isolated_tree(
+                    cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": naive_cached}
+                ) as (live, app, jobs_path):
+                    with self.assertRaises(
+                        RuntimeError,
+                        msg=f"{label} ({tz_val!r}) unexpectedly reinterpreted naive cached expiry",
+                    ):
+                        mod.read_cached_expiry(app / ".dhan_token_state.json")
+
+                    # Offline preflight MUST still succeed with explicit tz-aware floor.
+                    for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                        sys.modules.pop(name, None)
+                    rc, out, err = self._run_cli(
+                        mod,
+                        ["--expiry-floor", floor_arg],
+                        live=live,
+                        app=app,
+                        jobs_path=jobs_path,
+                    )
+                    self.assertEqual(
+                        rc,
+                        0,
+                        msg=f"offline preflight failed under {label} ({tz_val!r}): err={err}",
+                    )
+                    self.assertIn("OFFLINE PREFLIGHT PASS", out)
+                    self.assertEqual(err, "")
+                    self._assert_no_secret_leak(out, err)
+
+                # Execute path MUST fail closed with zero auth POSTs and no secret leak.
+                for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                    sys.modules.pop(name, None)
+                posts = []
+
+                def spy_post(url, params=None, timeout=None):
+                    posts.append((url, timeout))
+                    return FakeResponse()
+
+                with self._isolated_tree() as (live, app, jobs_path):
+                    orig_preflight = mod.preflight
+
+                    def patched_preflight():
+                        mgr_cls, policy = orig_preflight()
+                        sys.modules["dhan_broker"].datetime = FrozenWinterDatetime
+                        return mgr_cls, policy
+
+                    with (
+                        patch.dict(
+                            sys.modules,
+                            {"requests": SimpleNamespace(post=spy_post), "pyotp": fake_pyotp},
+                        ),
+                        patch.object(mod, "_now_utc", return_value=winter_ref_utc),
+                        patch.object(mod, "preflight", side_effect=patched_preflight),
+                    ):
+                        rc, out, err = self._run_cli(
+                            mod,
+                            ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                            live=live,
+                            app=app,
+                            jobs_path=jobs_path,
+                        )
+
+                    self.assertEqual(
+                        rc,
+                        1,
+                        msg=f"{label} ({tz_val!r}) unexpectedly allowed execute (out={out!r})",
+                    )
+                    self.assertEqual(out, "")
+                    self.assertIn("TOKEN RENEWAL FAILED", err)
+                    self.assertEqual(
+                        posts,
+                        [],
+                        msg=f"{label} ({tz_val!r}) attempted auth POST before TZ denial",
+                    )
+                    self._assert_no_secret_leak(out, err)
+
+        # Explicitly fixed UTC values (TZ=UTC and TZ=Etc/UTC) are accepted.
+        for fixed_tz in ("UTC", "Etc/UTC"):
+            with self._with_tz(fixed_tz):
+                self.assertTrue(
+                    mod._is_utc_local_tz(winter_ref_utc),
+                    msg=f"TZ={fixed_tz} should be accepted as explicitly fixed UTC",
+                )
+                for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                    sys.modules.pop(name, None)
+                with self._isolated_tree(
+                    cached_state={"access_token": DUMMY_OLD_TOKEN, "expiry": naive_cached}
+                ) as (live, app, jobs_path):
+                    self.assertEqual(
+                        mod.read_cached_expiry(app / ".dhan_token_state.json"),
+                        datetime(2026, 12, 9, 2, 0, 0, tzinfo=timezone.utc),
+                    )
+                    orig_preflight = mod.preflight
+
+                    def patched_preflight_utc():
+                        mgr_cls, policy = orig_preflight()
+                        sys.modules["dhan_broker"].datetime = FrozenWinterDatetime
+                        return mgr_cls, policy
+
+                    with (
+                        patch.dict(
+                            sys.modules,
+                            {
+                                "requests": SimpleNamespace(post=lambda *a, **kw: FakeResponse()),
+                                "pyotp": fake_pyotp,
+                            },
+                        ),
+                        patch.object(mod, "_now_utc", return_value=winter_ref_utc),
+                        patch.object(mod, "preflight", side_effect=patched_preflight_utc),
+                    ):
+                        rc, out, err = self._run_cli(
+                            mod,
+                            ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                            live=live,
+                            app=app,
+                            jobs_path=jobs_path,
+                        )
+
+                    self.assertEqual(
+                        rc,
+                        0,
+                        msg=f"TZ={fixed_tz} valid execute unexpectedly failed: err={err}",
+                    )
+                    self.assertIn("TOKEN RENEWED", out)
+                    self.assertEqual(err, "")
+                    self._assert_no_secret_leak(out, err)
+
+    def test_dotenv_tz_utc_cannot_bypass_unset_or_non_fixed_operator_tz(self):
+        """Regression for #48 independent BLOCK:
+        preflight() calls load_env_file(app/.env); if app/.env contains TZ=UTC:
+        - An initially unset operator TZ (even on a UTC host) MUST NOT be
+          upgraded into passing _is_utc_local_tz() for --execute-qa-approved.
+        - An initial TZ=Europe/London MUST fail closed before any auth POST
+          and must not have process TZ mutated by app/.env.
+        - Offline preflight (without --execute-qa-approved) remains unaffected
+          with an explicit timezone-aware --expiry-floor.
+        """
+        mod = _load_script_module()
+        winter_ref_utc = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+        winter_ref_naive = datetime(2026, 12, 9, 12, 0, 0)
+        floor_arg = "2026-12-09T18:00:00Z"
+
+        env_with_tz_utc = [
+            f"DHAN_CLIENT_ID={DUMMY_CLIENT_ID}",
+            f"DHAN_PIN={DUMMY_PIN}",
+            f"DHAN_TOTP={DUMMY_TOTP}",
+            "TZ=UTC",
+        ]
+
+        class FakeResponse:
+            status_code = 200
+
+            def json(self):
+                return {"accessToken": DUMMY_NEW_TOKEN}
+
+        fake_pyotp = SimpleNamespace(TOTP=lambda secret: SimpleNamespace(now=lambda: "123456"))
+
+        class FrozenWinterDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return winter_ref_utc.astimezone(tz) if tz is not None else winter_ref_naive
+
+        cases = [
+            ("unset_tz_with_dotenv_tz_utc", None),
+            ("europe_london_with_dotenv_tz_utc", "Europe/London"),
+        ]
+
+        for label, initial_tz in cases:
+            # 1) Offline preflight remains unaffected and does not mutate process TZ.
+            with self._with_tz(initial_tz):
+                for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                    sys.modules.pop(name, None)
+                with self._isolated_tree(env_lines=env_with_tz_utc) as (live, app, jobs_path):
+                    rc, out, err = self._run_cli(
+                        mod,
+                        ["--expiry-floor", floor_arg],
+                        live=live,
+                        app=app,
+                        jobs_path=jobs_path,
+                    )
+                    self.assertEqual(
+                        rc,
+                        0,
+                        msg=f"offline preflight failed for {label}: err={err}",
+                    )
+                    self.assertIn("OFFLINE PREFLIGHT PASS", out)
+                    self.assertEqual(err, "")
+                    self.assertEqual(
+                        os.environ.get("TZ"),
+                        initial_tz,
+                        msg=f"offline preflight mutated process TZ for {label}",
+                    )
+                    self._assert_no_secret_leak(out, err)
+
+            # 2) Execute path must fail closed before any auth POST and without mutating TZ.
+            with self._with_tz(initial_tz):
+                for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                    sys.modules.pop(name, None)
+                posts = []
+
+                def spy_post(url, params=None, timeout=None):
+                    posts.append((url, timeout))
+                    return FakeResponse()
+
+                with self._isolated_tree(env_lines=env_with_tz_utc) as (live, app, jobs_path):
+                    orig_preflight = mod.preflight
+
+                    def patched_preflight():
+                        mgr_cls, policy = orig_preflight()
+                        sys.modules["dhan_broker"].datetime = FrozenWinterDatetime
+                        return mgr_cls, policy
+
+                    with (
+                        patch.dict(
+                            sys.modules,
+                            {"requests": SimpleNamespace(post=spy_post), "pyotp": fake_pyotp},
+                        ),
+                        patch.object(mod, "_now_utc", return_value=winter_ref_utc),
+                        patch.object(mod, "preflight", side_effect=patched_preflight),
+                    ):
+                        rc, out, err = self._run_cli(
+                            mod,
+                            ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                            live=live,
+                            app=app,
+                            jobs_path=jobs_path,
+                        )
+
+                    self.assertEqual(
+                        rc,
+                        1,
+                        msg=f"{label} unexpectedly allowed execute (out={out!r})",
+                    )
+                    self.assertEqual(out, "")
+                    self.assertIn("TOKEN RENEWAL FAILED", err)
+                    self.assertEqual(
+                        posts,
+                        [],
+                        msg=f"{label} attempted auth POST despite non-explicit operator TZ",
+                    )
+                    self.assertEqual(
+                        os.environ.get("TZ"),
+                        initial_tz,
+                        msg=f"execute mutated process TZ for {label}",
+                    )
+                    self._assert_no_secret_leak(out, err)
+
+        # 3) If anything during preflight mutates an initially valid TZ=UTC before auth,
+        # execute must still fail closed with zero auth POSTs.
+        for mutated_tz in ("Etc/UTC", "Asia/Kolkata", None):
+            with self._with_tz("UTC"):
+                for name in ("dhan_broker", "cloud_guard", "verified_exit"):
+                    sys.modules.pop(name, None)
+                posts_mutated = []
+
+                def spy_post_mutated(url, params=None, timeout=None):
+                    posts_mutated.append((url, timeout))
+                    return FakeResponse()
+
+                with self._isolated_tree() as (live, app, jobs_path):
+                    orig_preflight = mod.preflight
+
+                    def mutating_preflight():
+                        mgr_cls, policy = orig_preflight()
+                        sys.modules["dhan_broker"].datetime = FrozenWinterDatetime
+                        if mutated_tz is None:
+                            os.environ.pop("TZ", None)
+                        else:
+                            os.environ["TZ"] = mutated_tz
+                        return mgr_cls, policy
+
+                    with (
+                        patch.dict(
+                            sys.modules,
+                            {"requests": SimpleNamespace(post=spy_post_mutated), "pyotp": fake_pyotp},
+                        ),
+                        patch.object(mod, "_now_utc", return_value=winter_ref_utc),
+                        patch.object(mod, "preflight", side_effect=mutating_preflight),
+                    ):
+                        rc, out, err = self._run_cli(
+                            mod,
+                            ["--expiry-floor", floor_arg, "--execute-qa-approved"],
+                            live=live,
+                            app=app,
+                            jobs_path=jobs_path,
+                        )
+
+                    self.assertEqual(
+                        rc,
+                        1,
+                        msg=f"mutated TZ={mutated_tz!r} unexpectedly allowed execute (out={out!r})",
+                    )
+                    self.assertEqual(out, "")
+                    self.assertIn("TOKEN RENEWAL FAILED", err)
+                    self.assertEqual(
+                        posts_mutated,
+                        [],
+                        msg=f"mutated TZ={mutated_tz!r} attempted auth POST",
+                    )
+                    self._assert_no_secret_leak(out, err)
 
 
 if __name__ == "__main__":
