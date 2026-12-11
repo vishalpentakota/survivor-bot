@@ -496,20 +496,54 @@ def isolate(fresh):
     base_popen = subprocess.Popen
     _confined_popen_state = threading.local()
 
+    def _is_allowed_tick_script(raw_path):
+        if type(raw_path) is not str:
+            return False
+        try:
+            path = Path(raw_path)
+            if not path.is_absolute() or path.name != "survivor_tick.sh" or path.is_symlink() or not path.is_file():
+                return False
+            resolved = path.resolve()
+            return resolved.is_relative_to(ROOT) and resolved.name == "survivor_tick.sh"
+        except (OSError, ValueError):
+            return False
+
+    def _decode_cmd(raw_args):
+        if not isinstance(raw_args, (list, tuple)) or len(raw_args) < 2:
+            return None
+        try:
+            parts = []
+            for part in raw_args:
+                decoded = os.fsdecode(part)
+                parts.append(decoded if type(decoded) is str else str.__str__(decoded))
+            return tuple(parts)
+        except TypeError:
+            return None
+
+    def _exact_str_cmd(raw_args):
+        if type(raw_args) not in (list, tuple) or len(raw_args) < 2:
+            return None
+        if not all(type(part) is str for part in raw_args):
+            return None
+        return tuple(raw_args)
+
     class _ConfinedPopen(base_popen):
         def __init__(self, args, *pargs, **kwargs):
-            cmd = list(args) if isinstance(args, (list, tuple)) else None
+            cmd = _decode_cmd(args)
             allowed_tick = (
                 type(self) is _ConfinedPopen
                 and cmd is not None
-                and cmd[:2] == ["/bin/bash", str(ROOT / "scripts/survivor_tick.sh")]
+                and cmd[0] == "/bin/bash"
+                and _is_allowed_tick_script(cmd[1])
             )
             if allowed_tick:
-                _confined_popen_state.allowed_cmd = tuple(cmd)
+                _confined_popen_state.allowed_cmd = cmd
+                _confined_popen_state.stage = "popen"
                 try:
-                    base_popen.__init__(self, args, *pargs, **kwargs)
+                    base_popen.__init__(self, list(cmd), *pargs, **kwargs)
                 finally:
                     _confined_popen_state.allowed_cmd = None
+                    _confined_popen_state.stage = None
             else:
                 base_popen.__init__(self, args, *pargs, **kwargs)
 
@@ -530,16 +564,18 @@ def isolate(fresh):
                     raise PermissionError("Mutation outside scratch denied")
         if event in {"subprocess.Popen", "os.posix_spawn"} and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
             return  # Existing dead-owner test; seccomp and Landlock are kernel-inherited.
-        if (
-            event == "subprocess.Popen"
-            and args[0] == "/bin/bash"
-            and isinstance(args[1], (list, tuple))
-            and list(args[1][:2]) == ["/bin/bash", str(ROOT / "scripts/survivor_tick.sh")]
-        ):
+        if event in {"subprocess.Popen", "os.posix_spawn"} and type(args[0]) is str and args[0] == "/bin/bash":
+            cmd = _exact_str_cmd(args[1])
             token = getattr(_confined_popen_state, "allowed_cmd", None)
-            _confined_popen_state.allowed_cmd = None
-            if token is not None and tuple(args[1]) == token:
-                return  # Packaged tick wrapper tests; seccomp socket denial and strict Landlock (no /dev/shm) are kernel-enforced in child.
+            stage = getattr(_confined_popen_state, "stage", None)
+            if cmd is not None and token is not None and cmd == token and _is_allowed_tick_script(cmd[1]):
+                if event == "subprocess.Popen" and stage == "popen":
+                    _confined_popen_state.stage = "posix_spawn"
+                    return  # Advance state to optional Python 3.14 os.posix_spawn within same _ConfinedPopen.__init__.
+                if event == "os.posix_spawn" and stage == "posix_spawn":
+                    _confined_popen_state.allowed_cmd = None
+                    _confined_popen_state.stage = None
+                    return  # Exact authorized second event within same _ConfinedPopen.__init__; seccomp & Landlock are kernel-inherited.
         if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"}:
             raise PermissionError("External process denied")
     sys.addaudithook(audit)

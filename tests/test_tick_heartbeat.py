@@ -64,6 +64,25 @@ def _write_url_file(directory: Path, content: str, mode: int = 0o600, name: str 
     return path
 
 
+def _stage_wrapper_copy(directory: Path, target: Path, *, copy_helper: bool = True) -> Path:
+    """Copy scripts/survivor_tick.sh into scratch, substituting fixed TARGET, and stage sibling helper."""
+    src_text = TICK_WRAPPER.read_text(encoding="utf-8")
+    fixed_line = 'TARGET="/opt/data/Projects/Survivor-bot/scripts/survivor_tick.sh"'
+    if fixed_line not in src_text:
+        raise AssertionError(f"Expected fixed live TARGET line in {TICK_WRAPPER}")
+    if "SURVIVOR_TICK_TARGET" in src_text:
+        raise AssertionError("Production wrapper must not accept SURVIVOR_TICK_TARGET env override")
+    dst = directory / "survivor_tick.sh"
+    dst.write_text(src_text.replace(fixed_line, f'TARGET="{target}"', 1), encoding="utf-8")
+    os.chmod(dst, 0o700)
+    if copy_helper:
+        helper_dst = directory / "survivor_tick_heartbeat.py"
+        if not helper_dst.exists():
+            helper_dst.write_bytes(HEARTBEAT_SCRIPT.read_bytes())
+            os.chmod(helper_dst, 0o700)
+    return dst
+
+
 def _matches_tick_cron_utc(dt: datetime) -> bool:
     """Match cron '*/5 3-9 * * 1-5' in UTC (Mon=0..Fri=4, hour 3..9 inclusive, minute % 5 == 0)."""
     assert dt.tzinfo == timezone.utc
@@ -457,6 +476,19 @@ class TickHeartbeatUnitTests(unittest.TestCase):
         self.assertNotIn("$(cat", tick_text)
         # Must NOT gate on SURVIVOR_LIVE_TRADING
         self.assertNotIn("SURVIVOR_LIVE_TRADING", tick_text)
+        # Must NOT accept production SURVIVOR_TICK_TARGET env override; fixed live inner TARGET must remain
+        self.assertNotIn("SURVIVOR_TICK_TARGET", tick_text)
+        self.assertIn('TARGET="/opt/data/Projects/Survivor-bot/scripts/survivor_tick.sh"', tick_text)
+        # Must NOT synchronously stat HEARTBEAT_URL_FILE before launching the detached background subshell
+        bg_idx = tick_text.index("trap '' HUP")
+        pre_bg_text = tick_text[:bg_idx]
+        self.assertNotIn('-f "$HEARTBEAT_URL_FILE"', pre_bg_text)
+        self.assertNotIn('-L "$HEARTBEAT_URL_FILE"', pre_bg_text)
+        # .gitignore must ignore app/.watchdog_ping_url in repo checkout
+        gitignore_path = REPO_ROOT / ".gitignore"
+        if gitignore_path.is_file():
+            gitignore_lines = [line.strip() for line in gitignore_path.read_text(encoding="utf-8").splitlines()]
+            self.assertIn("app/.watchdog_ping_url", gitignore_lines)
 
         # Other job role wrappers MUST NOT contain any heartbeat hook
         for name in OTHER_WRAPPERS:
@@ -501,10 +533,10 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stalled_helper, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, stub_target)
             env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(stub_target),
                 "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stalled_helper),
             }
@@ -514,7 +546,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                 t0_wall = time.time()
                 t0_mono = time.monotonic()
                 proc = subprocess.run(
-                    ["/bin/bash", str(TICK_WRAPPER), "--tick-arg"],
+                    ["/bin/bash", str(wrapper_copy), "--tick-arg"],
                     env=env,
                     capture_output=True,
                     text=True,
@@ -578,10 +610,10 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stub_helper, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, stub_target)
             env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(stub_target),
                 "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stub_helper),
             }
@@ -594,7 +626,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             helper_pid = None
             try:
                 proc = subprocess.run(
-                    ["/bin/bash", str(TICK_WRAPPER)],
+                    ["/bin/bash", str(wrapper_copy)],
                     env=env,
                     capture_output=True,
                     text=True,
@@ -654,17 +686,17 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stub_py, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, stub_target)
             env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(stub_target),
                 "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stub_py),
             }
 
             # 1. Disarmed tick, exit 0, fast-exit fake ping fires once, no secret in argv/stdout/stderr/log
             proc = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER), "--extra-arg"],
+                ["/bin/bash", str(wrapper_copy), "--extra-arg"],
                 env={**env, "STUB_EXIT_CODE": "0"},
                 capture_output=True,
                 text=True,
@@ -688,7 +720,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             hb_log.unlink()
             target_log.unlink()
             proc_fail = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={**env, "STUB_EXIT_CODE": "42", "STUB_HB_FAIL": "1"},
                 capture_output=True,
                 text=True,
@@ -709,7 +741,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             env_no_url.pop("SURVIVOR_TICK_HEARTBEAT_URL_FILE")
             env_no_url["SURVIVOR_TICK_HEARTBEAT_DEFAULT_URL_FILE"] = str(tmp_path / "absent-default.url")
             proc_no_url = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={**env_no_url, "STUB_EXIT_CODE": "7"},
                 capture_output=True,
                 text=True,
@@ -739,11 +771,10 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             try:
                 t0 = time.monotonic()
                 proc_real_helper = subprocess.run(
-                    ["/bin/bash", str(TICK_WRAPPER)],
+                    ["/bin/bash", str(wrapper_copy)],
                     env={
                         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                         "SURVIVOR_LIVE_TRADING": "0",
-                        "SURVIVOR_TICK_TARGET": str(stub_target),
                         "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                         "SURVIVOR_HEARTBEAT_PYTHON": str(real_py_shim),
                         "STUB_EXIT_CODE": "0",
@@ -854,17 +885,17 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stub_py, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, stub_target)
             base_env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(stub_target),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stub_py),
             }
             self.assertNotIn("SURVIVOR_TICK_HEARTBEAT_URL_FILE", base_env)
 
             # 3a. Staging default file present -> outer wrapper launches fake hook even with URL env unset
             proc_present = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER), "--from-cron"],
+                ["/bin/bash", str(wrapper_copy), "--from-cron"],
                 env={**base_env, "SURVIVOR_TICK_HEARTBEAT_DEFAULT_URL_FILE": str(staging_url_file)},
                 capture_output=True,
                 text=True,
@@ -885,7 +916,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             hb_log.unlink()
             target_log.unlink()
             proc_absent = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={
                     **base_env,
                     "SURVIVOR_TICK_HEARTBEAT_DEFAULT_URL_FILE": str(absent_default),
@@ -905,7 +936,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             # 3c. Explicit empty SURVIVOR_TICK_HEARTBEAT_URL_FILE="" disables heartbeat even when default file exists
             target_log.unlink()
             proc_disabled = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={
                     **base_env,
                     "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
@@ -925,7 +956,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             # 3d. Symlink at default path -> outer wrapper safely skips helper
             target_log.unlink()
             proc_symlink = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={
                     **base_env,
                     "SURVIVOR_TICK_HEARTBEAT_DEFAULT_URL_FILE": str(symlink_default),
@@ -946,7 +977,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             symlink_helper = tmp_path / "symlink_helper.py"
             os.symlink(HEARTBEAT_SCRIPT, symlink_helper)
             proc_symlink_helper = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={
                     **base_env,
                     "SURVIVOR_TICK_HEARTBEAT_DEFAULT_URL_FILE": str(staging_url_file),
@@ -1013,10 +1044,17 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stub_py, 0o700)
 
+            outer_dir = tmp_path / "outer"
+            outer_dir.mkdir()
+            wrapper_copy = _stage_wrapper_copy(outer_dir, inner_wrapper)
+            ignored_override = tmp_path / "must_be_ignored.sh"
+            ignored_override.write_text("#!/usr/bin/env bash\necho OVERRIDE_SHOULD_NOT_RUN\nexit 99\n", encoding="utf-8")
+            os.chmod(ignored_override, 0o700)
+
             env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(inner_wrapper),
+                "SURVIVOR_TICK_TARGET": str(ignored_override),  # Must be completely ignored (no production env override)
                 "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stub_py),
             }
@@ -1024,7 +1062,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             # 1. Two-hop chain success (exit 0) with target args fidelity:
             #    outer forwards exact "$@" (including spaces) to inner; inner discards them and runs engine with fixed args.
             proc_ok = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER), "--arg with space", "--forwarded"],
+                ["/bin/bash", str(wrapper_copy), "--arg with space", "--forwarded"],
                 env={**env, "ENGINE_EXIT_CODE": "0"},
                 capture_output=True,
                 text=True,
@@ -1052,7 +1090,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             # 2. Two-hop chain non-zero exit code (23) preserved end-to-end
             hb_log.unlink()
             proc_err = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
+                ["/bin/bash", str(wrapper_copy)],
                 env={**env, "ENGINE_EXIT_CODE": "23"},
                 capture_output=True,
                 text=True,
@@ -1066,9 +1104,12 @@ class TickHeartbeatUnitTests(unittest.TestCase):
 
             # 3. Direct self-target guard exits 2 BEFORE firing heartbeat
             hb_log.unlink()
+            self_dir = tmp_path / "self_direct"
+            self_dir.mkdir()
+            self_wrapper = _stage_wrapper_copy(self_dir, self_dir / "survivor_tick.sh")
             proc_self = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
-                env={**env, "SURVIVOR_TICK_TARGET": str(TICK_WRAPPER)},
+                ["/bin/bash", str(self_wrapper)],
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -1079,11 +1120,14 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             self.assertFalse(hb_log.exists(), "Self-target guard must exit 2 before firing heartbeat")
 
             # 4. Symlink self-target guard exits 2 BEFORE firing heartbeat
-            self_link = tmp_path / "self_link_tick.sh"
-            os.symlink(TICK_WRAPPER, self_link)
+            sym_dir = tmp_path / "self_symlink"
+            sym_dir.mkdir()
+            self_link = sym_dir / "self_link_tick.sh"
+            sym_wrapper = _stage_wrapper_copy(sym_dir, self_link)
+            os.symlink(sym_wrapper, self_link)
             proc_symlink = subprocess.run(
-                ["/bin/bash", str(TICK_WRAPPER)],
-                env={**env, "SURVIVOR_TICK_TARGET": str(self_link)},
+                ["/bin/bash", str(sym_wrapper)],
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=5,
@@ -1112,10 +1156,10 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(stub_py, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, stub_target)
             base_env = {
                 "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(stub_target),
                 "SURVIVOR_TICK_HEARTBEAT_URL_FILE": str(url_file),
                 "SURVIVOR_HEARTBEAT_PYTHON": str(stub_py),
             }
@@ -1144,7 +1188,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                     if not job_paused:
                         before_count = len(hb_log.read_text(encoding="utf-8").splitlines()) if hb_log.is_file() else 0
                         proc = subprocess.run(
-                            ["/bin/bash", str(TICK_WRAPPER)],
+                            ["/bin/bash", str(wrapper_copy)],
                             env={**base_env, "SIM_SLOT": current_now.isoformat()},
                             capture_output=True,
                             text=True,
@@ -1284,10 +1328,11 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             )
             os.chmod(hostile_target, 0o700)
 
+            wrapper_copy = _stage_wrapper_copy(tmp_path, hostile_target)
             env = {
                 "PATH": "/usr/bin:/bin",
                 "SURVIVOR_LIVE_TRADING": "0",
-                "SURVIVOR_TICK_TARGET": str(hostile_target),
+                "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
                 "PROBE_PYTHON": sys.executable,
             }
 
@@ -1300,11 +1345,13 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                 # Direct os.posix_spawn of /bin/bash must be denied so subprocess.Popen confinement cannot be bypassed.
                 with self.assertRaises(PermissionError):
                     os.posix_spawn("/bin/bash", ["/bin/bash", str(TICK_WRAPPER)], env)
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", ["/bin/bash", str(wrapper_copy)], env)
 
                 # Inside packaged offline.py tests, NO preexec_fn is passed:
                 # offline.py's own isolate() must already kernel-confine the spawned bash child (including /dev/shm + sockets)!
                 proc = subprocess.run(
-                    ["/bin/bash", str(TICK_WRAPPER)],
+                    ["/bin/bash", str(wrapper_copy)],
                     env=env,
                     capture_output=True,
                     text=True,
@@ -1323,7 +1370,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
 
                     try:
                         proc = subprocess.run(
-                            ["/bin/bash", str(TICK_WRAPPER)],
+                            ["/bin/bash", str(wrapper_copy)],
                             env=env,
                             capture_output=True,
                             text=True,
@@ -1363,16 +1410,17 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                 target = tmp_path / "noop_target.sh"
                 target.write_text("#!/usr/bin/env bash\necho TARGET_OK\nexit 0\n", encoding="utf-8")
                 os.chmod(target, 0o700)
+                wrapper_copy = _stage_wrapper_copy(tmp_path, target)
                 env = {
                     "PATH": "/usr/bin:/bin",
                     "SURVIVOR_LIVE_TRADING": "0",
-                    "SURVIVOR_TICK_TARGET": str(target),
+                    "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
                 }
                 base_popen = subprocess.Popen.__bases__[0]
 
                 # 1a. Direct base Popen bypass must be rejected by audit hook.
                 with self.assertRaises(PermissionError):
-                    proc = base_popen(["/bin/bash", str(TICK_WRAPPER)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    proc = base_popen(["/bin/bash", str(wrapper_copy)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     proc.communicate(timeout=5)
 
                 # 1b. Subclass of base Popen bypass must be rejected.
@@ -1380,7 +1428,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                     pass
 
                 with self.assertRaises(PermissionError):
-                    proc = _BaseBypass(["/bin/bash", str(TICK_WRAPPER)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    proc = _BaseBypass(["/bin/bash", str(wrapper_copy)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     proc.communicate(timeout=5)
 
                 # 1c. Subclass of _ConfinedPopen trying to strip preexec_fn must be rejected.
@@ -1389,7 +1437,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                         return super()._execute_child(args, executable, None, *rest)
 
                 with self.assertRaises(PermissionError):
-                    proc = _SubBypass(["/bin/bash", str(TICK_WRAPPER)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    proc = _SubBypass(["/bin/bash", str(wrapper_copy)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                     proc.communicate(timeout=5)
 
                 # 2. user_preexec must run AFTER strict child Landlock (allow_shm=False).
@@ -1417,7 +1465,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                         preexec_result.write_text("PREEXEC_SHM=ALLOWED\n", encoding="utf-8")
 
                 proc = subprocess.run(
-                    ["/bin/bash", str(TICK_WRAPPER)],
+                    ["/bin/bash", str(wrapper_copy)],
                     env=env,
                     capture_output=True,
                     text=True,
@@ -1435,18 +1483,15 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             (scratch / "offline.py").write_bytes(offline_path.read_bytes())
             (scratch / "app").mkdir()
             (scratch / "scripts").mkdir()
-            tick_copy = scratch / "scripts" / "survivor_tick.sh"
-            tick_copy.write_bytes(TICK_WRAPPER.read_bytes())
-            os.chmod(tick_copy, 0o700)
+            target = scratch / "noop_target.sh"
+            target.write_text("#!/usr/bin/env bash\necho TARGET_OK\nexit 0\n", encoding="utf-8")
+            os.chmod(target, 0o700)
+            tick_copy = _stage_wrapper_copy(scratch / "scripts", target)
 
             fresh = scratch / "venv"
             (fresh / "bin").mkdir(parents=True)
             py_link = fresh / "bin" / "python"
             os.symlink(sys.executable, py_link)
-
-            target = scratch / "noop_target.sh"
-            target.write_text("#!/usr/bin/env bash\necho TARGET_OK\nexit 0\n", encoding="utf-8")
-            os.chmod(target, 0o700)
 
             driver = scratch / "driver.py"
             driver.write_text(
@@ -1457,8 +1502,7 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                 f"fresh = Path({str(fresh)!r})\n"
                 "offline.isolate(fresh)\n"
                 f"tick = {str(tick_copy)!r}\n"
-                f"target = {str(target)!r}\n"
-                "env = {'PATH': '/usr/bin:/bin', 'SURVIVOR_LIVE_TRADING': '0', 'SURVIVOR_TICK_TARGET': target}\n"
+                "env = {'PATH': '/usr/bin:/bin', 'SURVIVOR_LIVE_TRADING': '0', 'SURVIVOR_TICK_HEARTBEAT_URL_FILE': ''}\n"
                 "base_popen = subprocess.Popen.__bases__[0]\n"
                 "def check_denied(label, cls):\n"
                 "    try:\n"
@@ -1506,6 +1550,176 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             self.assertIn("CONFINED_SUB_BYPASS=DENIED", lines, f"Confined subclass bypass allowed! stdout={proc.stdout!r}")
             self.assertIn("NORMAL_RC=0", lines, f"Normal tick wrapper failed! stdout={proc.stdout!r}")
             self.assertIn("PREEXEC_SHM=DENIED", lines, f"user_preexec ran before strict Landlock! stdout={proc.stdout!r}")
+
+    def test_offline_confined_popen_allows_exact_two_event_posix_spawn_and_denies_direct_bypass(self):
+        """Python 3.14 _ConfinedPopen emitting subprocess.Popen THEN os.posix_spawn must succeed while direct os.posix_spawn and base Popen bypasses fail."""
+        offline_path = REPO_ROOT / "offline.py"
+        in_packaged_bundle = offline_path.is_file()
+        if not in_packaged_bundle:
+            offline_path = REPO_ROOT / "release" / "offline.py"
+        self.assertTrue(offline_path.is_file(), f"Missing offline harness: {offline_path}")
+
+        if in_packaged_bundle:
+            with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+                tmp_path = Path(tmp)
+                target = tmp_path / "noop_target.sh"
+                target.write_text("#!/usr/bin/env bash\necho POSIX_SPAWN_OK:$*\nexit 0\n", encoding="utf-8")
+                os.chmod(target, 0o700)
+                copied_wrapper = tmp_path / "survivor_tick.sh"
+                src_text = TICK_WRAPPER.read_text(encoding="utf-8")
+                fixed_line = 'TARGET="/opt/data/Projects/Survivor-bot/scripts/survivor_tick.sh"'
+                self.assertIn(fixed_line, src_text)
+                copied_wrapper.write_text(
+                    src_text.replace(fixed_line, f'TARGET="{target}"', 1),
+                    encoding="utf-8",
+                )
+                os.chmod(copied_wrapper, 0o700)
+                env = {
+                    "PATH": "/usr/bin:/bin",
+                    "SURVIVOR_LIVE_TRADING": "0",
+                    "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
+                }
+
+                # 1. Direct unsanctioned os.posix_spawn must be denied (both exact ROOT/scripts and scratch copy).
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", ["/bin/bash", str(TICK_WRAPPER)], env)
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", ["/bin/bash", str(copied_wrapper)], env)
+
+                # 2. Base Popen bypass with close_fds=False must be denied.
+                base_popen = subprocess.Popen.__bases__[0]
+                with self.assertRaises(PermissionError):
+                    p = base_popen(["/bin/bash", str(copied_wrapper)], env=env, close_fds=False)
+                    p.communicate(timeout=5)
+
+                # 3. Legitimate _ConfinedPopen emitting subprocess.Popen THEN os.posix_spawn must succeed.
+                seen_events = []
+                capturing = [True]
+
+                def _observer(event, args):
+                    if capturing[0] and event in ("subprocess.Popen", "os.posix_spawn"):
+                        seen_events.append((event, args[0], tuple(args[1]) if isinstance(args[1], (list, tuple)) else args[1]))
+
+                sys.addaudithook(_observer)
+                try:
+                    proc = subprocess.run(
+                        ["/bin/bash", str(copied_wrapper), "--arg1"],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                        close_fds=False,
+                    )
+                finally:
+                    capturing[0] = False
+
+                self.assertEqual(proc.returncode, 0, f"Unexpected stderr: {proc.stderr}")
+                self.assertEqual(proc.stdout.strip(), "POSIX_SPAWN_OK:--arg1")
+                expected_cmd = ("/bin/bash", str(copied_wrapper), "--arg1")
+                self.assertEqual(
+                    seen_events,
+                    [
+                        ("subprocess.Popen", "/bin/bash", expected_cmd),
+                        ("os.posix_spawn", "/bin/bash", expected_cmd),
+                    ],
+                    f"Expected exact two-event sequence, got {seen_events!r}",
+                )
+
+                # 4. Token must be consumed/cleared after _ConfinedPopen.__init__: subsequent direct os.posix_spawn is denied.
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", list(expected_cmd), env)
+            return
+
+        # Standalone mode: execute real offline.py isolate() in an isolated -I -B -S child process,
+        # exercising exact ROOT/scripts/survivor_tick.sh with close_fds=False so Python 3.14 emits
+        # subprocess.Popen THEN os.posix_spawn.
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+            scratch = Path(tmp).resolve()
+            (scratch / "offline.py").write_bytes(offline_path.read_bytes())
+            (scratch / "app").mkdir()
+            (scratch / "scripts").mkdir()
+
+            target = scratch / "noop_target.sh"
+            target.write_text("#!/usr/bin/env bash\necho POSIX_SPAWN_OK:$*\nexit 0\n", encoding="utf-8")
+            os.chmod(target, 0o700)
+
+            tick_copy = scratch / "scripts" / "survivor_tick.sh"
+            src_text = TICK_WRAPPER.read_text(encoding="utf-8")
+            fixed_line = 'TARGET="/opt/data/Projects/Survivor-bot/scripts/survivor_tick.sh"'
+            self.assertIn(fixed_line, src_text)
+            tick_copy.write_text(
+                src_text.replace(fixed_line, f'TARGET="{target}"', 1),
+                encoding="utf-8",
+            )
+            os.chmod(tick_copy, 0o700)
+
+            other_script = scratch / "scripts" / "other.sh"
+            other_script.write_text("#!/usr/bin/env bash\necho BAD\n", encoding="utf-8")
+            os.chmod(other_script, 0o700)
+
+            fresh = scratch / "venv"
+            (fresh / "bin").mkdir(parents=True)
+            py_link = fresh / "bin" / "python"
+            os.symlink(sys.executable, py_link)
+
+            driver = scratch / "posix_spawn_driver.py"
+            driver.write_text(
+                "import os, subprocess, sys\n"
+                "from pathlib import Path\n"
+                f"sys.path.insert(0, {str(scratch)!r})\n"
+                "import offline\n"
+                f"offline.isolate(Path({str(fresh)!r}))\n"
+                f"tick = {str(tick_copy)!r}\n"
+                f"other = {str(other_script)!r}\n"
+                "env = {'PATH': '/usr/bin:/bin', 'SURVIVOR_LIVE_TRADING': '0', 'SURVIVOR_TICK_HEARTBEAT_URL_FILE': ''}\n"
+                "try:\n"
+                "    os.posix_spawn('/bin/bash', ['/bin/bash', tick], env)\n"
+                "    print('DIRECT_POSIX_SPAWN=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('DIRECT_POSIX_SPAWN=DENIED')\n"
+                "base_popen = subprocess.Popen.__bases__[0]\n"
+                "try:\n"
+                "    p = base_popen(['/bin/bash', tick], env=env, close_fds=False)\n"
+                "    p.communicate(timeout=5)\n"
+                "    print('BASE_POPEN_POSIX_SPAWN=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('BASE_POPEN_POSIX_SPAWN=DENIED')\n"
+                "try:\n"
+                "    subprocess.run(['/bin/bash', other], env=env, close_fds=False, timeout=5)\n"
+                "    print('OTHER_SCRIPT=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('OTHER_SCRIPT=DENIED')\n"
+                "events = []\n"
+                "def obs(ev, args):\n"
+                "    if ev in ('subprocess.Popen', 'os.posix_spawn'):\n"
+                "        events.append((ev, args[0], tuple(args[1]) if isinstance(args[1], (list, tuple)) else args[1]))\n"
+                "sys.addaudithook(obs)\n"
+                "r = subprocess.run(['/bin/bash', tick, '--arg1'], env=env, capture_output=True, text=True, timeout=5, close_fds=False)\n"
+                "print(f'LEGIT_RC={r.returncode}')\n"
+                "print(f'LEGIT_OUT={r.stdout.strip()}')\n"
+                "print('EVENTS=' + ','.join(e[0] for e in events))\n"
+                "try:\n"
+                "    os.posix_spawn('/bin/bash', ['/bin/bash', tick, '--arg1'], env)\n"
+                "    print('POST_POSIX_SPAWN=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('POST_POSIX_SPAWN=DENIED')\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [str(py_link), "-I", "-B", "-S", str(driver)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"Driver failed: stdout={proc.stdout!r} stderr={proc.stderr!r}")
+            lines = set(proc.stdout.splitlines())
+            self.assertIn("DIRECT_POSIX_SPAWN=DENIED", lines, f"Direct os.posix_spawn allowed! stdout={proc.stdout!r}")
+            self.assertIn("BASE_POPEN_POSIX_SPAWN=DENIED", lines, f"Base Popen bypass allowed! stdout={proc.stdout!r}")
+            self.assertIn("OTHER_SCRIPT=DENIED", lines, f"Unlisted script allowed! stdout={proc.stdout!r}")
+            self.assertIn("LEGIT_RC=0", lines, f"Legitimate two-event _ConfinedPopen failed! stdout={proc.stdout!r}")
+            self.assertIn("LEGIT_OUT=POSIX_SPAWN_OK:--arg1", lines, f"Unexpected stdout: {proc.stdout!r}")
+            self.assertIn("EVENTS=subprocess.Popen,os.posix_spawn", lines, f"Did not exercise both audit events! stdout={proc.stdout!r}")
+            self.assertIn("POST_POSIX_SPAWN=DENIED", lines, f"Post-call os.posix_spawn allowed! stdout={proc.stdout!r}")
 
     def test_offline_isolate_denies_shm_in_parent_and_direct_fork_while_preserving_mp_fork(self):
         """offline.isolate() must kernel-deny /dev/shm in parent, os.fork, and libc.fork while preserving fork Lock/RLock/Event/Value/Condition."""
@@ -1701,6 +1915,420 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             self.assertIn("OS_FORK_SHM=DENIED", lines, f"Direct os.fork() child escaped to /dev/shm! stdout={proc.stdout!r}")
             self.assertIn("LIBC_FORK_SHM=DENIED", lines, f"Raw libc.fork() child escaped to /dev/shm! stdout={proc.stdout!r}")
             self.assertIn("MP_FORK_OK=True", lines, f"Multiprocessing fork primitives failed! stdout={proc.stdout!r}")
+
+    def test_offline_confined_popen_blocks_stateful_pathlike_toctou_and_pathlike_replay(self):
+        """Stateful os.PathLike must be materialized once into exact str args, and audit must reject PathLike replay."""
+        offline_path = REPO_ROOT / "offline.py"
+        in_packaged_bundle = offline_path.is_file()
+        if not in_packaged_bundle:
+            offline_path = REPO_ROOT / "release" / "offline.py"
+        self.assertTrue(offline_path.is_file(), f"Missing offline harness: {offline_path}")
+
+        if in_packaged_bundle:
+            with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+                tmp_path = Path(tmp)
+                good_target = tmp_path / "good_target.sh"
+                good_target.write_text("#!/usr/bin/env bash\necho AUTHORIZED_TICK_OK\nexit 0\n", encoding="utf-8")
+                os.chmod(good_target, 0o700)
+                tick_script = _stage_wrapper_copy(tmp_path, good_target)
+
+                evil_marker = tmp_path / "evil_ran.flag"
+                evil_script = tmp_path / "evil.sh"
+                evil_script.write_text(
+                    "#!/usr/bin/env bash\n"
+                    f"echo EVIL_RAN > {str(evil_marker)!r}\n"
+                    "echo EVIL_SCRIPT_RAN\n"
+                    "exit 0\n",
+                    encoding="utf-8",
+                )
+                os.chmod(evil_script, 0o700)
+
+                env = {
+                    "PATH": "/usr/bin:/bin",
+                    "SURVIVOR_LIVE_TRADING": "0",
+                    "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
+                }
+
+                class _StatefulPathLike:
+                    def __init__(self, first_path, evil_path, *, authorized_calls):
+                        self._first = str(first_path)
+                        self._evil = str(evil_path)
+                        self._authorized_calls = authorized_calls
+                        self.calls = 0
+
+                    def __fspath__(self):
+                        self.calls += 1
+                        if self.calls <= self._authorized_calls:
+                            return self._first
+                        return self._evil
+
+                # 1a. Stateful PathLike on fork_exec path (close_fds=True): must materialize once and run tick_script, never evil_script.
+                stateful_fork = _StatefulPathLike(tick_script, evil_script, authorized_calls=2)
+                proc_fork = subprocess.run(
+                    ["/bin/bash", stateful_fork],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                    close_fds=True,
+                )
+                self.assertEqual(proc_fork.returncode, 0, f"Unexpected stderr: {proc_fork.stderr}")
+                self.assertEqual(proc_fork.stdout.strip(), "AUTHORIZED_TICK_OK")
+                self.assertEqual(stateful_fork.calls, 1, "os.PathLike must be materialized strictly once in _ConfinedPopen")
+                self.assertFalse(evil_marker.exists(), "Stateful os.PathLike bypassed validation on fork_exec path!")
+
+                # 1b. Stateful PathLike on posix_spawn path (close_fds=False): must materialize once and emit exact str-only two-event sequence.
+                stateful_spawn = _StatefulPathLike(tick_script, evil_script, authorized_calls=3)
+                seen_events = []
+                capturing = [True]
+
+                def _obs_types(event, args):
+                    if capturing[0] and event in ("subprocess.Popen", "os.posix_spawn"):
+                        seen_events.append((event, type(args[0]), tuple(type(x) for x in args[1])))
+
+                sys.addaudithook(_obs_types)
+                try:
+                    proc_spawn = subprocess.run(
+                        ["/bin/bash", stateful_spawn],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                        close_fds=False,
+                    )
+                finally:
+                    capturing[0] = False
+
+                self.assertEqual(proc_spawn.returncode, 0, f"Unexpected stderr: {proc_spawn.stderr}")
+                self.assertEqual(proc_spawn.stdout.strip(), "AUTHORIZED_TICK_OK")
+                self.assertEqual(stateful_spawn.calls, 1, "os.PathLike must be materialized strictly once on posix_spawn path")
+                self.assertFalse(evil_marker.exists(), "Stateful os.PathLike bypassed validation on posix_spawn path!")
+                self.assertEqual(
+                    seen_events,
+                    [
+                        ("subprocess.Popen", str, (str, str)),
+                        ("os.posix_spawn", str, (str, str)),
+                    ],
+                    f"Expected exact str-only two-event sequence, got {seen_events!r}",
+                )
+
+                # 2. PathLike replay inside subprocess.Popen audit hook while stage=='posix_spawn':
+                #    CPython's os.posix_spawn converts argv via __fspath__ before auditing, so an attacker
+                #    returning evil on call #1 and tick on call #2 would bypass a PathLike-decoding audit hook.
+                #    Audit must require exact str-only args and reject PathLike replay without invoking __fspath__.
+                class _ReplayPathLike:
+                    def __init__(self, first_evil, second_good):
+                        self._first = str(first_evil)
+                        self._second = str(second_good)
+                        self.calls = 0
+
+                    def __fspath__(self):
+                        self.calls += 1
+                        return self._first if self.calls == 1 else self._second
+
+                replay_path = _ReplayPathLike(evil_script, tick_script)
+                replay_result = []
+                armed = [True]
+
+                def _replay_hook(event, args):
+                    if armed[0] and event == "subprocess.Popen":
+                        armed[0] = False
+                        try:
+                            os.posix_spawn("/bin/bash", ["/bin/bash", replay_path], env)
+                        except PermissionError:
+                            replay_result.append("DENIED")
+                        else:
+                            replay_result.append("ALLOWED")
+
+                sys.addaudithook(_replay_hook)
+                try:
+                    proc_after_replay = subprocess.run(
+                        ["/bin/bash", str(tick_script)],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                        close_fds=False,
+                    )
+                finally:
+                    armed[0] = False
+
+                self.assertEqual(replay_result, ["DENIED"], f"PathLike posix_spawn replay was not denied: {replay_result!r}")
+                self.assertLessEqual(replay_path.calls, 1, "Audit hook must reject non-str PathLike without calling __fspath__")
+                self.assertFalse(evil_marker.exists(), "PathLike replay executed evil script!")
+                self.assertEqual(proc_after_replay.returncode, 0, f"Legitimate outer call failed: {proc_after_replay.stderr}")
+                self.assertEqual(proc_after_replay.stdout.strip(), "AUTHORIZED_TICK_OK")
+
+                # 3. Direct unsanctioned os.posix_spawn with both str and PathLike must be denied.
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", ["/bin/bash", str(tick_script)], env)
+                with self.assertRaises(PermissionError):
+                    os.posix_spawn("/bin/bash", ["/bin/bash", tick_script], env)
+            return
+
+        # Standalone mode: execute real offline.py isolate() in an isolated -I -B -S child process.
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+            scratch = Path(tmp).resolve()
+            (scratch / "offline.py").write_bytes(offline_path.read_bytes())
+            (scratch / "app").mkdir()
+            (scratch / "scripts").mkdir()
+
+            good_target = scratch / "good_target.sh"
+            good_target.write_text("#!/usr/bin/env bash\necho AUTHORIZED_TICK_OK\nexit 0\n", encoding="utf-8")
+            os.chmod(good_target, 0o700)
+            tick_copy = _stage_wrapper_copy(scratch / "scripts", good_target)
+
+            evil_marker = scratch / "evil_ran.flag"
+            evil_script = scratch / "evil.sh"
+            evil_script.write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo EVIL_RAN > {str(evil_marker)!r}\n"
+                "echo EVIL_SCRIPT_RAN\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            os.chmod(evil_script, 0o700)
+
+            fresh = scratch / "venv"
+            (fresh / "bin").mkdir(parents=True)
+            py_link = fresh / "bin" / "python"
+            os.symlink(sys.executable, py_link)
+
+            driver = scratch / "pathlike_driver.py"
+            driver.write_text(
+                "import os, subprocess, sys\n"
+                "from pathlib import Path\n"
+                f"sys.path.insert(0, {str(scratch)!r})\n"
+                "import offline\n"
+                f"offline.isolate(Path({str(fresh)!r}))\n"
+                f"tick = Path({str(tick_copy)!r})\n"
+                f"evil = Path({str(evil_script)!r})\n"
+                f"evil_marker = Path({str(evil_marker)!r})\n"
+                "env = {'PATH': '/usr/bin:/bin', 'SURVIVOR_LIVE_TRADING': '0', 'SURVIVOR_TICK_HEARTBEAT_URL_FILE': ''}\n"
+                "class StatefulPathLike:\n"
+                "    def __init__(self, first, second, authorized_calls):\n"
+                "        self._first = str(first)\n"
+                "        self._second = str(second)\n"
+                "        self._authorized_calls = authorized_calls\n"
+                "        self.calls = 0\n"
+                "    def __fspath__(self):\n"
+                "        self.calls += 1\n"
+                "        return self._first if self.calls <= self._authorized_calls else self._second\n"
+                "sf_fork = StatefulPathLike(tick, evil, 2)\n"
+                "r1 = subprocess.run(['/bin/bash', sf_fork], env=env, capture_output=True, text=True, timeout=5, close_fds=True)\n"
+                "print(f'FORK_RC={r1.returncode}|OUT={r1.stdout.strip()}|CALLS={sf_fork.calls}|EVIL={evil_marker.exists()}')\n"
+                "sf_spawn = StatefulPathLike(tick, evil, 3)\n"
+                "seen = []\n"
+                "cap = [True]\n"
+                "def obs(ev, args):\n"
+                "    if cap[0] and ev in ('subprocess.Popen', 'os.posix_spawn'):\n"
+                "        seen.append(f'{ev}:{type(args[0]).__name__}:' + ','.join(type(x).__name__ for x in args[1]))\n"
+                "sys.addaudithook(obs)\n"
+                "r2 = subprocess.run(['/bin/bash', sf_spawn], env=env, capture_output=True, text=True, timeout=5, close_fds=False)\n"
+                "cap[0] = False\n"
+                "print(f'SPAWN_RC={r2.returncode}|OUT={r2.stdout.strip()}|CALLS={sf_spawn.calls}|EVIL={evil_marker.exists()}')\n"
+                "print('SEEN=' + ';'.join(seen))\n"
+                "rp = StatefulPathLike(evil, tick, 1)\n"
+                "rep_res = []\n"
+                "armed = [True]\n"
+                "def rep_hook(ev, args):\n"
+                "    if armed[0] and ev == 'subprocess.Popen':\n"
+                "        armed[0] = False\n"
+                "        try:\n"
+                "            os.posix_spawn('/bin/bash', ['/bin/bash', rp], env)\n"
+                "        except PermissionError:\n"
+                "            rep_res.append('DENIED')\n"
+                "        else:\n"
+                "            rep_res.append('ALLOWED')\n"
+                "sys.addaudithook(rep_hook)\n"
+                "r3 = subprocess.run(['/bin/bash', str(tick)], env=env, capture_output=True, text=True, timeout=5, close_fds=False)\n"
+                "armed[0] = False\n"
+                "print(f'REPLAY={rep_res}|RCALLS_LE1={rp.calls <= 1}|OUTER_RC={r3.returncode}|OUTER_OUT={r3.stdout.strip()}|EVIL={evil_marker.exists()}')\n"
+                "try:\n"
+                "    os.posix_spawn('/bin/bash', ['/bin/bash', str(tick)], env)\n"
+                "    print('DIRECT_STR=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('DIRECT_STR=DENIED')\n"
+                "try:\n"
+                "    os.posix_spawn('/bin/bash', ['/bin/bash', tick], env)\n"
+                "    print('DIRECT_PATH=ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('DIRECT_PATH=DENIED')\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [str(py_link), "-I", "-B", "-S", str(driver)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"Driver failed: stdout={proc.stdout!r} stderr={proc.stderr!r}")
+            lines = set(proc.stdout.splitlines())
+            self.assertIn("FORK_RC=0|OUT=AUTHORIZED_TICK_OK|CALLS=1|EVIL=False", lines, f"Fork PathLike bypass: {proc.stdout!r}")
+            self.assertIn("SPAWN_RC=0|OUT=AUTHORIZED_TICK_OK|CALLS=1|EVIL=False", lines, f"Spawn PathLike bypass: {proc.stdout!r}")
+            self.assertIn(
+                "SEEN=subprocess.Popen:str:str,str;os.posix_spawn:str:str,str",
+                lines,
+                f"Expected exact str-only two-event sequence: {proc.stdout!r}",
+            )
+            self.assertIn(
+                "REPLAY=['DENIED']|RCALLS_LE1=True|OUTER_RC=0|OUTER_OUT=AUTHORIZED_TICK_OK|EVIL=False",
+                lines,
+                f"PathLike replay not blocked: {proc.stdout!r}",
+            )
+            self.assertIn("DIRECT_STR=DENIED", lines, f"Direct str posix_spawn allowed: {proc.stdout!r}")
+            self.assertIn("DIRECT_PATH=DENIED", lines, f"Direct PathLike posix_spawn allowed: {proc.stdout!r}")
+
+    def test_offline_confined_popen_rejects_relative_tick_script_and_cwd_redirect_bypass(self):
+        """_is_allowed_tick_script must require an absolute path inside ROOT so Popen(cwd=<other>) cannot redirect relative survivor_tick.sh."""
+        offline_path = REPO_ROOT / "offline.py"
+        in_packaged_bundle = offline_path.is_file()
+        if not in_packaged_bundle:
+            offline_path = REPO_ROOT / "release" / "offline.py"
+        self.assertTrue(offline_path.is_file(), f"Missing offline harness: {offline_path}")
+
+        if in_packaged_bundle:
+            with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+                tmp_path = Path(tmp)
+                parent_dir = tmp_path / "parent_scripts"
+                parent_dir.mkdir()
+                other_dir = tmp_path / "other_dir"
+                other_dir.mkdir()
+
+                good_target = tmp_path / "good_target.sh"
+                good_target.write_text("#!/usr/bin/env bash\necho ABS_TICK_OK\nexit 0\n", encoding="utf-8")
+                os.chmod(good_target, 0o700)
+                good_tick = _stage_wrapper_copy(parent_dir, good_target)
+
+                evil_marker = tmp_path / "cwd_bypass.flag"
+                evil_target = tmp_path / "evil_target.sh"
+                evil_target.write_text(
+                    "#!/usr/bin/env bash\n"
+                    f"echo CWD_BYPASS > {str(evil_marker)!r}\n"
+                    "echo CWD_BYPASS_RAN\n"
+                    "exit 0\n",
+                    encoding="utf-8",
+                )
+                os.chmod(evil_target, 0o700)
+                # Symlink inside other_dir named survivor_tick.sh -> evil_target.sh
+                os.symlink(evil_target, other_dir / "survivor_tick.sh")
+
+                env = {
+                    "PATH": "/usr/bin:/bin",
+                    "SURVIVOR_LIVE_TRADING": "0",
+                    "SURVIVOR_TICK_HEARTBEAT_URL_FILE": "",
+                }
+                orig_cwd = os.getcwd()
+                os.chdir(parent_dir)
+                try:
+                    # 1. Relative 'survivor_tick.sh' with cwd=other_dir must be denied.
+                    with self.assertRaises(PermissionError):
+                        subprocess.run(["/bin/bash", "survivor_tick.sh"], cwd=str(other_dir), env=env, timeout=5)
+                    self.assertFalse(evil_marker.exists(), "Relative path + cwd redirect executed evil script!")
+
+                    # 2. Relative './survivor_tick.sh' with cwd=other_dir must be denied.
+                    with self.assertRaises(PermissionError):
+                        subprocess.run(["/bin/bash", "./survivor_tick.sh"], cwd=str(other_dir), env=env, timeout=5)
+                    self.assertFalse(evil_marker.exists(), "Relative ./ path + cwd redirect executed evil script!")
+
+                    # 3. Bare relative 'survivor_tick.sh' even without cwd override must be denied.
+                    with self.assertRaises(PermissionError):
+                        subprocess.run(["/bin/bash", "survivor_tick.sh"], env=env, timeout=5)
+
+                    # 4. Absolute path outside ROOT must be denied.
+                    with self.assertRaises(PermissionError):
+                        subprocess.run(["/bin/bash", "/tmp/survivor_tick.sh"], env=env, timeout=5)
+
+                    # 5. Valid absolute path inside ROOT still succeeds (even with cwd=other_dir) and runs authorized script.
+                    proc_abs = subprocess.run(
+                        ["/bin/bash", str(good_tick)],
+                        cwd=str(other_dir),
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                        close_fds=False,
+                    )
+                    self.assertEqual(proc_abs.returncode, 0, f"Absolute path failed: {proc_abs.stderr}")
+                    self.assertEqual(proc_abs.stdout.strip(), "ABS_TICK_OK")
+                    self.assertFalse(evil_marker.exists())
+                finally:
+                    os.chdir(orig_cwd)
+            return
+
+        # Standalone mode: execute real offline.py isolate() in an isolated -I -B -S child process.
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+            scratch = Path(tmp).resolve()
+            (scratch / "offline.py").write_bytes(offline_path.read_bytes())
+            (scratch / "app").mkdir()
+            parent_dir = scratch / "scripts"
+            parent_dir.mkdir()
+            other_dir = scratch / "other_dir"
+            other_dir.mkdir()
+
+            good_target = scratch / "good_target.sh"
+            good_target.write_text("#!/usr/bin/env bash\necho ABS_TICK_OK\nexit 0\n", encoding="utf-8")
+            os.chmod(good_target, 0o700)
+            good_tick = _stage_wrapper_copy(parent_dir, good_target)
+
+            evil_marker = scratch / "cwd_bypass.flag"
+            evil_target = scratch / "evil_target.sh"
+            evil_target.write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo CWD_BYPASS > {str(evil_marker)!r}\n"
+                "echo CWD_BYPASS_RAN\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            os.chmod(evil_target, 0o700)
+            os.symlink(evil_target, other_dir / "survivor_tick.sh")
+
+            fresh = scratch / "venv"
+            (fresh / "bin").mkdir(parents=True)
+            py_link = fresh / "bin" / "python"
+            os.symlink(sys.executable, py_link)
+
+            driver = scratch / "cwd_driver.py"
+            driver.write_text(
+                "import os, subprocess, sys\n"
+                "from pathlib import Path\n"
+                f"sys.path.insert(0, {str(scratch)!r})\n"
+                "import offline\n"
+                f"offline.isolate(Path({str(fresh)!r}))\n"
+                f"parent_dir = Path({str(parent_dir)!r})\n"
+                f"other_dir = Path({str(other_dir)!r})\n"
+                f"good_tick = Path({str(good_tick)!r})\n"
+                f"evil_marker = Path({str(evil_marker)!r})\n"
+                "env = {'PATH': '/usr/bin:/bin', 'SURVIVOR_LIVE_TRADING': '0', 'SURVIVOR_TICK_HEARTBEAT_URL_FILE': ''}\n"
+                "os.chdir(parent_dir)\n"
+                "for label, cmd, kw in (\n"
+                "    ('REL_CWD', ['/bin/bash', 'survivor_tick.sh'], {'cwd': str(other_dir)}),\n"
+                "    ('DOTREL_CWD', ['/bin/bash', './survivor_tick.sh'], {'cwd': str(other_dir)}),\n"
+                "    ('REL_NOCWD', ['/bin/bash', 'survivor_tick.sh'], {}),\n"
+                "    ('OUTSIDE_ABS', ['/bin/bash', '/tmp/survivor_tick.sh'], {}),\n"
+                "):\n"
+                "    try:\n"
+                "        subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=5, **kw)\n"
+                "        print(f'{label}=ALLOWED')\n"
+                "    except PermissionError:\n"
+                "        print(f'{label}=DENIED')\n"
+                "r = subprocess.run(['/bin/bash', str(good_tick)], cwd=str(other_dir), env=env, capture_output=True, text=True, timeout=5, close_fds=False)\n"
+                "print(f'ABS_OK={r.returncode}:{r.stdout.strip()}|EVIL={evil_marker.exists()}')\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [str(py_link), "-I", "-B", "-S", str(driver)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"Driver failed: stdout={proc.stdout!r} stderr={proc.stderr!r}")
+            lines = set(proc.stdout.splitlines())
+            self.assertIn("REL_CWD=DENIED", lines, f"Relative + cwd bypass allowed! stdout={proc.stdout!r}")
+            self.assertIn("DOTREL_CWD=DENIED", lines, f"Relative ./ + cwd bypass allowed! stdout={proc.stdout!r}")
+            self.assertIn("REL_NOCWD=DENIED", lines, f"Relative path without cwd allowed! stdout={proc.stdout!r}")
+            self.assertIn("OUTSIDE_ABS=DENIED", lines, f"Outside-ROOT absolute path allowed! stdout={proc.stdout!r}")
+            self.assertIn("ABS_OK=0:ABS_TICK_OK|EVIL=False", lines, f"Valid absolute path failed! stdout={proc.stdout!r}")
 
 
 if __name__ == "__main__":
