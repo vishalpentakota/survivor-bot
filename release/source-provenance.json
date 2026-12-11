@@ -19,447 +19,102 @@
         "<module>": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Unused re import removed with _sanitize_auth_text; no other module-level change. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Unused re import removed with _sanitize_auth_text; no other module-level change. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "460811044995a08f0a3a48538fc966eafaa827005eac0723623f23964ef111c7",
-            "deployed": "da2bc6fe9704beac3ddc34adb8a91f8b8e270e71740cf04ec381131f1fabd4c3"
+            "candidate": "895869c6d6d67531c9034c31920fb7f815ad5f75b2b7f90e705c6a3f0efc4411",
+            "deployed": "460811044995a08f0a3a48538fc966eafaa827005eac0723623f23964ef111c7"
           },
           "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.__init__": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "5175e8de773526cd70c23a48bd00133ab0dd63f86051bbc87ff5dd2c0838d452"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker._ensure_connected": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "abdac972a6afb5163edebf147e98a9176afe6d2946eb1261025b4206ceacc5de"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker._rate_limit_check": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "aaf563d619a32cd83c6cbecc6d48a05aef6871826585b554319d1ebd63e330e6"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.cancel_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "3342502d68bab97966cbb03f0ec4c19f085750c9a7678fc7427ece0ea5880884"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.dhan": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "e80ffc1c4a83576c291c062992755a8eabd40d21301a55115571f3651df51a33"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_fund_limits": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "28cf6d3f6d0fa11b8645acc6c5bd415fca2e951bbf8734db462f61bcef7ebcb6"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_historical_data": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "0ea2c531d0fb25a5446e5c31749bbc54e121e5013105dc0be46d880c6bcd63b3"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_holdings": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "e954a73970efd150ef533fd77927449c664e98ee187ae0ac96c96f229fb65c94"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_intraday_data": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "6b310134973859002981b537def9529df554ebb4da64a9c406276fead08f3e03"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_order_list": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "bc2f996ce5f67f6372b679e89effc650e260bfc34c263530260fa1867130dfde"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_order_status": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "f913e4a2a271b0f65275a76b8de1b62a713ec3a03e07550b7c910120db943e7f"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.get_positions": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "81d5eba26ee993df1e99d234b85a54382ecb96f8df03a18d89ac5d12295e05a1"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.modify_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "5f56b737e15f4a7341677a71e4ba6c0d56cb2efa7137916edd24460521d656b0"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanBroker.place_order": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": null,
-            "deployed": "9b31bc316b62ddff867ab90537fb2f25767d0347d61c90bdef8fa096429cf651"
-          },
-          "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._load_state": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Malformed or unreadable cache resolves to no token without crashing; timezone-aware expiry converted to naive local time. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Malformed or unreadable cache resolves to no token without crashing; timezone-aware expiry converted to naive local time. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "6127f9b880844b4d1915ac6e0ba809451578e2ed16b4c406c3ab8de3a75eaa73",
-            "deployed": "32a34e33f886a0256d47072f92b28b2428b89e5650ab3b39ed19e2da281af0c4"
+            "candidate": "107f78e7270d759919e593dfc829cc918ba7737342497313a0784cdc78b64e91",
+            "deployed": "6127f9b880844b4d1915ac6e0ba809451578e2ed16b4c406c3ab8de3a75eaa73"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._refresh_token": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_killed_process_mid_renewal_does_not_block_next_process",
+            "test_token_hardening.test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Token lock file renamed from .lock to .flock without deleting legacy .lock; contention behaviour unchanged. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Token lock file renamed from .lock to .flock without deleting legacy .lock; contention behaviour unchanged. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "bca730f5041e47315e264c98c075fb9225444d0e1f3aac935f97805b22f455b1",
-            "deployed": "fbbaf6e53cdb7efd2c27d5e1d6d669631043d33d7d0f5679b3900b14c062515a"
+            "candidate": "44be2926a3cd43b724beb0d3cadf969dc3ec5903d4313b0e29f3905a5064eca7",
+            "deployed": "bca730f5041e47315e264c98c075fb9225444d0e1f3aac935f97805b22f455b1"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._renew_token": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket",
+            "test_token_hardening.test_forced_renewal_failure_preserves_5h_cached_token_for_next_process",
+            "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers",
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Account name/ID and response text no longer logged or raised (HTTP status/exception type only, from None); token must be non-empty string; in-memory token cleared on save failure. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Account name/ID and response text no longer logged or raised (HTTP status/exception type only, from None); token must be non-empty string; in-memory token cleared on save failure. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "c3450b43eaa40e1c0d6e82a25b3f7f6e8248b86ec35099fa3f83cc49b745af55",
-            "deployed": "0aa7a33f62d7f2f70bf80f9e301a8e1ae1320e904dbabf6c84720e372d4c6619"
+            "candidate": "5f10626a024c1bd98c6532df17c74394aff70fd8b990abec06a869b3d518d270",
+            "deployed": "c3450b43eaa40e1c0d6e82a25b3f7f6e8248b86ec35099fa3f83cc49b745af55"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "DhanTokenManager._save_state": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers",
+            "test_token_hardening.test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Failed write or replace removes old cache best-effort and raises so next process logs in; directory-fsync-only failure warns and continues. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Failed write or replace removes old cache best-effort and raises so next process logs in; directory-fsync-only failure warns and continues. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "069a69e094ffb90fcff328ed0d490e0e8bf0adffa689f8dac3334bc85e9307e3",
-            "deployed": "d5252f0b7a1395d330eabbb9e789ac0cf044ea6f676d7ebf4bd6ef5eea2fe72a"
+            "candidate": "651cd6679779fd747e48b1d233150e18c8267bb4615b4757e361cf83e5e3e60e",
+            "deployed": "069a69e094ffb90fcff328ed0d490e0e8bf0adffa689f8dac3334bc85e9307e3"
           },
           "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "DhanTokenManager.get_token": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": "7f3da6d7a45b0fcfd8bd13cdac81ce111cdaafef568f3f6162af2840ecf47c74",
-            "deployed": "450e0bd6ed7c6229d7e76dc805ffc290ebc224de900b38de9e0cd48867030917"
-          },
-          "sources": [
-            "optimized_main_signoff"
-          ]
-        },
-        "_now_matching": {
-          "decision": "intentional",
-          "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
-          ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "sha256": {
-            "candidate": "d9b95b79d2d03a3e1ed42b5be032d538a451b9465357d9682c1d3c4cfbb570f0",
-            "deployed": null
-          },
-          "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         },
         "_sanitize_auth_text": {
           "decision": "intentional",
           "qa": [
-            "test_p0_regressions.test_p0_4_token_renewal_retries_on_502_html_response",
-            "test_p0_regressions.test_p0_4_token_renewal_never_leaks_pin_or_totp_in_logs_or_exceptions",
-            "test_p0_regressions.test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep",
-            "test_p0_regressions.test_p0_4_token_manager_handles_timezone_aware_expiry",
-            "test_phase3_structure.test_p2_2_legacy_modules_and_dead_dhan_broker_removed",
-            "test_phase3_structure.test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
+            "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
           ],
-          "rationale": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Removed dead DhanBroker/DHAN_INDEX_SECURITY_IDS, migrated token lock to flock, added fsync/chmod 0600 durability, 502/network retry handling, and credential-leak redaction (type(exc).__name__ + raise from None + _sanitize_auth_text). (commits: 5e5643f, 127ad37, 8b60959, 8a4e550, 611c342, 4dd9492, 858e25c; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Removed: response text is no longer logged or raised, so nothing needs sanitizing. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
+          "reason": "Removed: response text is no longer logged or raised, so nothing needs sanitizing. (commits: caf5afe, 4d23678; source_review_packet_4d23678.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "7d1cadaf51fa80499ce03a5b4005236c845330b340e6a3fb59ce9244db5f79f9",
-            "deployed": null
+            "candidate": null,
+            "deployed": "7d1cadaf51fa80499ce03a5b4005236c845330b340e6a3fb59ce9244db5f79f9"
           },
           "sources": [
-            "optimized_main_signoff"
+            "token_hardening_signoff"
           ]
         }
       },
       "source_sha256": {
-        "candidate": "8d354116422c1d260761170c9df9e8ab776a91bc16692181e8fc6d8cd5d47659",
-        "deployed": "2287bc1c9fa1611313e6f14d5dfddaffa0de8607fcffe031e1cb452890836543"
+        "candidate": "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078",
+        "deployed": "8d354116422c1d260761170c9df9e8ab776a91bc16692181e8fc6d8cd5d47659"
       }
     },
     "app/entry_protection.py": {
@@ -842,55 +497,89 @@
         "<module>": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596",
-            "deployed": "f39177518f8f9cf07aa2527f95a9d645e0f3257a4eb7007d776af27536d94dd2"
+            "candidate": "a038d6d6d52806ae24b849886a485598d8758ee5ea5bba1c5c2148e8c8b9bd36",
+            "deployed": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596"
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
           ]
         },
-        "cached_exchange_calendar": {
+        "_QuoteRateLimiter.__init__": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart",
+            "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Creates the in-process lock and timer; no files on disk. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Creates the in-process lock and timer; no files on disk. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "54d4c214502bbde1bfc247658b0bc29000d0c7e8d981fa1025b3038ef9d4d334",
+            "candidate": "c4ad7e7fc5fd3f2bb7e9a4725071fcd2169153d0fd6a8f37791f06aeee34a9da",
             "deployed": null
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
           ]
         },
-        "instant": {
+        "_QuoteRateLimiter.call": {
           "decision": "intentional",
           "qa": [
-            "test_p1_optimizations.test_p1_3_exchange_calendar_cache_reuses_and_invalidates_on_change",
-            "test_p1_optimizations.test_p1_5_shared_true_range_and_direct_ist_epoch_match_exact_results"
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart",
+            "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
           ],
-          "rationale": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Direct IST epoch conversion in instant() and thread-safe cached_exchange_calendar keyed by (abspath, st_dev, st_ino, mtime_ns, size). (commits: 1431f71, c5c0191; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Waits until 1.1s after the previous quote finished, then makes one call; no retry and no cached price. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Waits until 1.1s after the previous quote finished, then makes one call; no retry and no cached price. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
           "sha256": {
-            "candidate": "12ab3c75107eac14b8000bc647e9f591a0e2ca0f664501238491fc20aea27a36",
-            "deployed": "ffd024b2da26d8d5124f95e964d8382650ffaa51ccf245f8c6b19ef99c4829b8"
+            "candidate": "8388b5cede6ed51ca08a2e485e0798cd343ff389d6bd4152f536a0b48ad04366",
+            "deployed": null
           },
           "sources": [
-            "optimized_main_signoff"
+            "quote_limiter_signoff"
+          ]
+        },
+        "_QuoteRateLimiter.reset": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options"
+          ],
+          "rationale": "Clears the in-process timer; used by tests only. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Clears the in-process timer; used by tests only. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "sha256": {
+            "candidate": "fefeaa59699547702fb807802573a243207bac67179ca836aea178594751ba72",
+            "deployed": null
+          },
+          "sources": [
+            "quote_limiter_signoff"
+          ]
+        },
+        "latest_quote": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+            "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit",
+            "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit",
+            "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+          ],
+          "rationale": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "reason": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "sha256": {
+            "candidate": "079303d732ee95b7d15a0590a131c24c5b4ef809ed27f8ce8b236a01ad30efaa",
+            "deployed": "70704c038c845f70b3446afcf0084010e50d6a4f4dce7e0d974bdc92fb43ecec"
+          },
+          "sources": [
+            "quote_limiter_signoff"
           ]
         }
       },
       "source_sha256": {
-        "candidate": "ef46f4126d4dcb7967caf63d8fead76915ce43c055a6668d1d5430bd3db278ff",
-        "deployed": "82b990c4d264fd6d6e8389300fa4dfa626e735fa31543e6e2701f164642d75f5"
+        "candidate": "9ab4f7e9162cd5185031a3c87e6e726b81f001dce820465b9488f21b774635e9",
+        "deployed": "ef46f4126d4dcb7967caf63d8fead76915ce43c055a6668d1d5430bd3db278ff"
       }
     },
     "app/strategy_signals.py": {
@@ -1075,26 +764,48 @@
       "scopes": {
         "<module>": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d",
+              "deployed": "618a261c570167a19e478ad3b04e33233ed40a4a33f5b03bbf1ceba9888a1802"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Module-level spacing adjustment for the new _verify_broker_available_after_replay helper in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Module-level spacing adjustment for the new _verify_broker_available_after_replay helper in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d",
-            "deployed": "618a261c570167a19e478ad3b04e33233ed40a4a33f5b03bbf1ceba9888a1802"
+            "candidate": "9286b8a4cfaf3f89ef4af6502d5670a46feaae25ae29be4032e4f4ae8f268e57",
+            "deployed": "8421702a3a81d2a1228fda441df1e62ada307242db3371c88d6a0304f97e838d"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "SurvivorDhanClient.fetch_candles": {
@@ -1891,26 +1602,55 @@
         },
         "_tick_with_state": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de",
+              "deployed": "fe3fffb2fb510670fb210dcac9f785af278156c5bbba39aaf6be819d40bba017"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable",
+            "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Returns non-zero on CachedTokenUnavailable, verifies read-only broker flat state after local exit replay (alerting STATE MISMATCH if not flat or exiting non-zero if unavailable), and documents DEAD_COMA short-circuit in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Returns non-zero on CachedTokenUnavailable, verifies read-only broker flat state after local exit replay (alerting STATE MISMATCH if not flat or exiting non-zero if unavailable), and documents DEAD_COMA short-circuit in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de",
-            "deployed": "fe3fffb2fb510670fb210dcac9f785af278156c5bbba39aaf6be819d40bba017"
+            "candidate": "06e3845ecbb36e256d5d2a5f1592d884c9c9d61639a8e27890c42e4e45cc1f00",
+            "deployed": "91a28fc47e0523667458c00deb1df1c7b62a9e506de81a7abe8d0cae538012de"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "_tick_with_state._scan_index": {
@@ -2009,6 +1749,24 @@
             "optimized_main_signoff"
           ]
         },
+        "_verify_broker_available_after_replay": {
+          "decision": "intentional",
+          "qa": [
+            "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available"
+          ],
+          "rationale": "Adds bounded read-only post-replay broker availability and flat-book check returning flat, not_flat, or unavailable (fail-closed) in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Adds bounded read-only post-replay broker availability and flat-book check returning flat, not_flat, or unavailable (fail-closed) in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "sha256": {
+            "candidate": "22c5029c6d85005a3b70f69a937b37b2e27bcf4c669da08d9446e74072988dab",
+            "deployed": null
+          },
+          "sources": [
+            "broker_unavailable_exit_status_owner_signoff"
+          ]
+        },
         "acquire_engine_lock": {
           "decision": "intentional",
           "qa": [
@@ -2059,26 +1817,48 @@
         },
         "cmd_status": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d",
+              "deployed": "41cf23e9bb0d9205d2fc39305d7b60f7d690a7bb3b205f429d825d73f9a557c3"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Returns integer exit code 1 on CachedTokenUnavailable (STATUS UNAVAILABLE) and 0 on DEAD_COMA, death-floor breach, or normal status output in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Returns integer exit code 1 on CachedTokenUnavailable (STATUS UNAVAILABLE) and 0 on DEAD_COMA, death-floor breach, or normal status output in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d",
-            "deployed": "41cf23e9bb0d9205d2fc39305d7b60f7d690a7bb3b205f429d825d73f9a557c3"
+            "candidate": "523e2e381eed7f55a537aaf027200e402a00ca0ed3090d2c00a581097c54c708",
+            "deployed": "0ab1278aeb26e2b42ea29c5c75349052f63698ca2afda02b22371f0a6ff8432d"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "compute_indicators": {
@@ -2179,26 +1959,53 @@
         },
         "main": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
+              "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
+              "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
+              "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
+              "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
+              "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
+              "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
+              "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
+              "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
+              "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            ],
+            "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+            "sha256": {
+              "candidate": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96",
+              "deployed": "0494d027f2770d309f3f4d5ea07a40c8a469919dfabce8fbb81ba8b154ca0395"
+            },
+            "sources": [
+              "optimized_main_signoff"
+            ]
+          },
           "qa": [
-            "test_p0_regressions.test_p0_1_send_alert_acknowledges_and_clears_alerts_and_eod_outbox",
-            "test_p0_regressions.test_p0_3_get_live_equity_and_positions_fails_closed_on_positions_error",
-            "test_p0_regressions.test_p0_2_equity_r_multiple_trails_long_and_short_for_150_and_5000_stocks",
-            "test_p0_regressions.test_p0_2_equity_short_reentry_cap_blocks_chasing_lower_and_allows_better_higher_price",
             "test_p1_optimizations.test_p1_4_lazy_import_skips_pandas_and_numpy_at_module_import",
             "test_p1_optimizations.test_p1_2_option_chart_uses_days_back_1_and_live_disables_fallback_and_budget_gates_equity_scan",
             "test_p1_optimizations.test_parallel_fetch_rate_limiter_paces_workers_and_logs_warnings_on_failure",
             "test_p1_optimizations.test_monitor_persists_heartbeat_at_least_every_60s_while_trade_open",
             "test_p1_optimizations.test_logging_setup_deferred_out_of_import_time",
-            "test_phase3_structure.test_p2_1_extracted_modules_and_engine_facade_parity"
+            "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero",
+            "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed"
           ],
-          "rationale": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
-          "reason": "Phase 0-3 safety hardening, \u00a73.2-B trading-behaviour changes accepted (short re-entry cap, R-multiple equity trails, SETUP3_RSI_FLOOR_SHORT=30.0, RECONCILE_REFERENCE_EQUITY=30000.18, survival tiers), Phase 2 performance/rate-limiter/60s heartbeat/deferred logging, Phase 3 facade extraction, and channel-neutral send_alert. (commits: 59bb33f, 5e5643f, 127ad37, 1431f71, c33841b, 9e786eb, 2804aaa, 96676c2, 0494556, 878f1b0, 8b60959, 6ad807e, 8a4e550, 820d702; source_review_packet_97137e1.md; approved by repo owner, 2026-12-05)",
+          "rationale": "Propagates cmd_status return code from main() so broker-unavailable status invocations exit non-zero in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
+          "reason": "Propagates cmd_status return code from main() so broker-unavailable status invocations exit non-zero in PR #50 (commit 83ffaf9); approved by repo owner, 2026-12-10",
           "sha256": {
-            "candidate": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96",
-            "deployed": "0494d027f2770d309f3f4d5ea07a40c8a469919dfabce8fbb81ba8b154ca0395"
+            "candidate": "fd16401e4751e2cca53e1ddac98aaa6f44604a2245153ac46b898ef3427b830f",
+            "deployed": "08fef935fec77c19841ad9442b64b6efd2a2a75010bda40acb5c421f81148a96"
           },
           "sources": [
-            "optimized_main_signoff"
+            "optimized_main_signoff",
+            "broker_unavailable_exit_status_owner_signoff"
           ]
         },
         "monitor_active_trade_loop": {
@@ -2395,8 +2202,8 @@
         }
       },
       "source_sha256": {
-        "candidate": "4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b",
-        "deployed": "56f15967aa19603f86ad98069af1f887acad9cc77c0218d8ee5191c38cc02b31"
+        "candidate": "55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be",
+        "deployed": "4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b"
       }
     },
     "app/verified_exit.py": {
@@ -2633,6 +2440,108 @@
     }
   },
   "qa": {
+    "test_broker_unavailable_exit_status.test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies armed tick without an active trade exits non-zero with TICK UNAVAILABLE and performs no state, ledger, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_no_active_trade_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable": {
+      "assertion": "Verifies armed tick preserves entry protection alert while exiting non-zero on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_preserves_entry_protection_alert_on_broker_unavailable"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero": {
+      "assertion": "Verifies armed tick persists local replay state, makes no broker order writes, and exits non-zero with TICK UNAVAILABLE when post-replay read-only broker checks fail under a valid cached token.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_cached_token_broker_read_failure_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available": {
+      "assertion": "Verifies armed tick exits zero after durable local exit replay when read-only broker checks confirm flat positions and no working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_exits_zero_without_trading_when_broker_available"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero": {
+      "assertion": "Verifies armed tick alerts STATE MISMATCH and exits non-zero without broker writes when post-replay broker reads show live exposure or working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_not_flat_reports_state_mismatch_alerts_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable": {
+      "assertion": "Verifies armed tick persists durable local exit replay and exits non-zero with TICK UNAVAILABLE when broker client construction fails.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_real_proof_replay_persists_flat_and_exits_nonzero_when_broker_unavailable"
+    },
+    "test_broker_unavailable_exit_status.test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies armed tick with a non-pending active trade exits non-zero with TICK UNAVAILABLE and performs no state, ledger, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_armed_tick_with_active_trade_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_dead_coma_short_circuit_does_not_induce_broker_calls": {
+      "assertion": "Verifies DEAD_COMA status and read-only tick short-circuit with exit 0 without inducing broker calls.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_dead_coma_short_circuit_does_not_induce_broker_calls"
+    },
+    "test_broker_unavailable_exit_status.test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies disarmed tick exits non-zero with TICK UNAVAILABLE and performs no lock, state, or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_disarmed_tick_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed": {
+      "assertion": "Verifies __main__ armed tick replay fails closed with exit 1 and TICK UNAVAILABLE on malformed broker position payloads.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_malformed_position_fails_closed"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay alerts STATE MISMATCH and exits non-zero when post-replay SDK reads report exposure or working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_not_flat_alerts_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay exits non-zero when post-replay SDK read fails under a valid cached token.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_failure_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero": {
+      "assertion": "Verifies __main__ armed tick replay exits zero when post-replay SDK reads confirm flat positions and no working orders.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_cached_token_sdk_success_exits_zero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero": {
+      "assertion": "Verifies __main__ armed tick replay with expired token persists flat state and exits non-zero.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_armed_replay_with_expired_token_persists_flat_and_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero": {
+      "assertion": "Verifies app/survivor_engine.py __main__ entrypoint exits non-zero across status, tick, premarket, reconcile, and flatten when broker is unavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_main_entrypoint_inprocess_broker_unavailable_exits_nonzero"
+    },
+    "test_broker_unavailable_exit_status.test_status_cli_broker_unavailable_exits_nonzero_with_no_writes": {
+      "assertion": "Verifies status CLI exits non-zero with STATUS UNAVAILABLE and no state or broker writes on CachedTokenUnavailable.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_status_cli_broker_unavailable_exits_nonzero_with_no_writes"
+    },
+    "test_broker_unavailable_exit_status.test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable": {
+      "assertion": "Verifies _verify_broker_available_after_replay returns flat, not_flat, or unavailable across empty/zero books, live exposure/working orders, and broker/payload errors.",
+      "path": "tests/test_broker_unavailable_exit_status.py",
+      "sha256": "a2987e17f97975475cbf23f5c1cbe8749eed623a1cf1861f73001ce1b7b577da",
+      "test": "test_verify_broker_available_after_replay_distinguishes_flat_not_flat_and_unavailable"
+    },
     "test_entry_protection.test_call_tick_entry_stop_and_trail_use_contract_metadata": {
       "assertion": "Verifies entry protection cancel/stop handling and contract metadata.",
       "path": "tests/test_entry_protection.py",
@@ -2759,6 +2668,42 @@
       "sha256": "5b9bd59bb9767204627b30161906c21d886133e879c4c12bd538dec89eb02ed1",
       "test": "test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
     },
+    "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart": {
+      "assertion": "Verifies concurrent latest_quote callers across threads are serialized >=1.05s apart with zero rate-limit refusals.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_concurrent_callers_are_serialized_at_least_1_1s_apart"
+    },
+    "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created": {
+      "assertion": "Verifies armed quote limiter does not delay emergency flatten or create any lock/state files on disk.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
+    },
+    "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options": {
+      "assertion": "Reproduces the 2026-12-08 Hermes repeat-quote entry preflight denial before fix and verifies real equity/option entries send one order after fix.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options"
+    },
+    "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit": {
+      "assertion": "Verifies limit-price entry chasing succeeds under a <1.0s broker quote rate limit.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_limit_price_chasing_succeeds_under_1s_broker_quote_limit"
+    },
+    "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry": {
+      "assertion": "Verifies refused or >30s stale quotes still block entry without cached quote reuse or retries.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+    },
+    "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit": {
+      "assertion": "Verifies live stop-trailing ratchets resting SL orders under a <1.0s broker quote rate limit.",
+      "path": "tests/test_quote_rate_limiter.py",
+      "sha256": "bfa68601ea28f995a8192e79576225a1038043f5cb85ce08aaae337a593e386a",
+      "test": "test_stop_trailing_ratchets_under_1s_broker_quote_limit"
+    },
     "test_reconcile.test_late_position_failure_keeps_exact_replay_fenced": {
       "assertion": "Verifies exit_accounting proof reconciliation and replay fencing.",
       "path": "tests/test_reconcile.py",
@@ -2777,6 +2722,54 @@
       "sha256": "ad04875e723244661499016504ef010f6d2027c4f97b6a75b72b90c5516aab28",
       "test": "test_compute_supertrend_tracks_uptrend_and_flips_on_breakdown"
     },
+    "test_token_hardening.test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token": {
+      "assertion": "Verifies directory-fsync-only failure after atomic replace logs a warning and continues with the new token.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_dir_fsync_failure_after_replace_logs_warning_and_uses_new_token"
+    },
+    "test_token_hardening.test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket": {
+      "assertion": "Verifies repeated login failures never lock out subsequent tick, flatten, or premarket SurvivorDhanClient connections.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_failed_logins_recover_on_next_client_for_tick_flatten_and_premarket"
+    },
+    "test_token_hardening.test_forced_renewal_failure_preserves_5h_cached_token_for_next_process": {
+      "assertion": "Verifies a failed forced renewal leaves an unexpired 5h cached token intact for the next process.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_forced_renewal_failure_preserves_5h_cached_token_for_next_process"
+    },
+    "test_token_hardening.test_killed_process_mid_renewal_does_not_block_next_process": {
+      "assertion": "Verifies a process killed mid-renewal releases its .flock so the next process renews immediately.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_killed_process_mid_renewal_does_not_block_next_process"
+    },
+    "test_token_hardening.test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted": {
+      "assertion": "Verifies a leftover legacy .lock file does not block .flock renewals and is not auto-deleted.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_leftover_legacy_dot_lock_does_not_block_and_is_not_deleted"
+    },
+    "test_token_hardening.test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized": {
+      "assertion": "Verifies malformed token caches are treated as no token without crashing and timezone-aware expiry normalizes to naive-local.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_malformed_caches_treated_as_no_token_and_tz_aware_expiry_normalized"
+    },
+    "test_token_hardening.test_no_credentials_account_details_or_response_body_in_logs_or_exceptions": {
+      "assertion": "Verifies credentials, account name/ID, and response body text never appear in logs, exceptions, cause/context, or tracebacks.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_no_credentials_account_details_or_response_body_in_logs_or_exceptions"
+    },
+    "test_token_hardening.test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers": {
+      "assertion": "Verifies write/replace save failures remove stale cache best-effort, clear in-memory token, and recover on the next attempt.",
+      "path": "tests/test_token_hardening.py",
+      "sha256": "c2890c2492eebf8be78e14704a9ecad588d4ca8e3b62247ed198bc8a95ec2253",
+      "test": "test_save_failure_on_write_and_replace_clears_stale_cache_and_recovers"
+    },
     "test_verified_exits.test_durable_alert_survives_order_resolution_and_restart": {
       "assertion": "Verifies verified_exit WAL, snapshot corroboration, and durable alert delivery.",
       "path": "tests/test_verified_exits.py",
@@ -2786,6 +2779,14 @@
   },
   "schema_version": 1,
   "sources": {
+    "broker_unavailable_exit_status_owner_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-10",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "83ffaf9",
+      "evidence": "Repo owner (Vishal) explicitly signed off PR #50 app/survivor_engine.py at exact sha256 55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be (5 changed scopes: <module>, _tick_with_state, _verify_broker_available_after_replay, cmd_status, main) vs deployed baseline b2e1509 (4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b) in https://github.com/vishalpentakota/survivor-bot/pull/50#issuecomment-7574565233 on 2026-12-10.",
+      "pr_comment_url": "https://github.com/vishalpentakota/survivor-bot/pull/50#issuecomment-7574565233"
+    },
     "optimized_main_signoff": {
       "approved_by": "repo owner",
       "approved_date": "2026-12-05",
@@ -2793,6 +2794,22 @@
       "candidate_commit": "97137e1",
       "evidence": "Hermes \u00a70 baseline confirmed matching a136f62; repo owner explicitly approved all 8 modified/added modules (dhan_broker, survivor_engine including \u00a73.2-B trading-behaviour changes, entry_protection, eod_ownership, market_preflight, verified_exit, strategy_signals, exit_accounting) per source_review_packet_97137e1.md. Python 3.14 CI + offline.py gate green at run 47413973827.",
       "packet": "source_review_packet_97137e1.md"
+    },
+    "quote_limiter_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-08",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "c501558",
+      "evidence": "Repo owner approved all 5 changed scopes in app/market_preflight.py per source_review_packet_c501558.md (PR #46). Deployment condition: code approval only; do not deploy armed until scheduler fault (t_cfa52f3e) is fixed and missed-tick alert works.",
+      "packet": "source_review_packet_c501558.md"
+    },
+    "token_hardening_signoff": {
+      "approved_by": "repo owner",
+      "approved_date": "2026-12-08",
+      "baseline_commit": "b2e1509",
+      "candidate_commit": "4d23678",
+      "evidence": "Repo owner approved all 6 changed scopes in app/dhan_broker.py per source_review_packet_4d23678.md. Python 3.14 CI + packaged offline gate verified at run 48081855381 (0 skips, 5/5 CLI actions, tests, safety tests, clean rollback + 31/31 unsafe rollbacks refused).",
+      "packet": "source_review_packet_4d23678.md"
     }
   }
 }

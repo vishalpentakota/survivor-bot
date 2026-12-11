@@ -122,14 +122,14 @@ class Phase3StructureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rollback_preflight.validate_state(active_outage_state)
 
-        # 2. parity.py & source_review.py checks run in repo checkouts (not packaged inside candidate-source.zip)
-        if not (RELEASE_DIR / "parity.py").exists():
-            return
+        # 2. parity.py & source_review.py are packaged in both repo checkouts and candidate archives
+        self.assertTrue((RELEASE_DIR / "parity.py").is_file())
         import parity
         import source_review
 
         active_stems = {p.stem for p in APP_DIR.glob("*.py")}
         self.assertEqual(set(parity.CANDIDATE_MODULES), active_stems)
+        self.assertEqual(set(parity.ROLLBACK_MODULES), active_stems)
 
         lf_src = b"def f():\n    return 1\n"
         crlf_src = b"def f():\r\n    return 1\r\n"
@@ -154,8 +154,6 @@ class Phase3StructureTests(unittest.TestCase):
         self.assertNotIn("app/risk_manager.py", drift)
 
     def test_dhanhq_sdk_symbols_importable(self):
-        if (REPO_ROOT / "manifest.json").exists():
-            self.skipTest("dhanhq SDK is excluded from minimal offline bundle venv")
         from dhanhq import dhanhq, DhanLogin
 
         self.assertTrue(callable(dhanhq))

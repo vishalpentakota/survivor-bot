@@ -176,7 +176,7 @@ class P0RegressionTests(unittest.TestCase):
     def test_p0_4_token_renewal_flock_recovers_leftover_lockfile_immediately_and_skips_final_sleep(self):
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "token.json"
-            lock_path = Path(str(state_path) + ".lock")
+            lock_path = Path(str(state_path) + ".flock")
             # Leftover unowned lockfile from a dead/crashed process (0s old) must NOT block under flock
             lock_path.write_text("", encoding="utf-8")
 
@@ -219,8 +219,7 @@ class P0RegressionTests(unittest.TestCase):
 
     def test_p0_6_board_mirror_handles_mixed_missing_and_iso_done_dates_and_nonzero_exit(self):
         script = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
-        if not script.exists():
-            self.skipTest("scripts/survivor_board_mirror.py is not packaged in minimal release archive")
+        self.assertTrue(script.is_file(), f"Missing packaged script: {script}")
         tasks = [
             {"id": "T-1", "status": "done", "title": "Undated legacy task"},
             {"id": "T-2", "status": "done", "title": "Dated task", "completed_at": "2026-11-29T10:00:00Z"},

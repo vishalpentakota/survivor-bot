@@ -283,15 +283,21 @@ class RestartMatrix(unittest.TestCase):
                             self.assertEqual(self.restart(), 1)
                         self.assertEqual(self.sdk.mock_calls, [])
                         with patch.object(eng, "SurvivorDhanClient", side_effect=eng.CachedTokenUnavailable):
-                            self.assertEqual(self.restart(), 0)
+                            self.assertEqual(self.restart(), 1)
                         self.assertEqual(self.sdk.mock_calls, [])
                     closed = self.assert_closed(old, -50)
                     self.assertEqual([item["id"] for item in closed["exit_proof"]["exits"]], ["2"])
                     applied = self.state()
                     self.sdk.reset_mock()
-                    # Replayed active payload with already-applied risk must only clear the marker.
+                    # Replayed active payload with already-applied risk must only clear the marker;
+                    # tick still performs a bounded read-only broker availability check (no writes).
                     self.write_state(dict(applied, active_trade=self.active_trade))
                     self.assertEqual(self.restart(), 0)
+                    self.assertEqual(
+                        [c[0] for c in self.sdk.mock_calls],
+                        ["get_positions", "get_order_list"],
+                    )
+                    self.sdk.reset_mock()
                     stable = self.state()
                     for _ in range(2):
                         state = eng.load_state(read_only=True)
