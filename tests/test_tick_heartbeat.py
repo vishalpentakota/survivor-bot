@@ -1311,22 +1311,15 @@ class TickHeartbeatUnitTests(unittest.TestCase):
                     timeout=5,
                 )
             else:
-                # In standalone focused unittest mode, verify two-layer Landlock stacking:
-                # Layer 1 (parent): allow_shm=True lets SemLock work while blocking /tmp, parent, /opt/data, cred.
-                # Layer 2 (child): allow_shm=False stacks on top to additionally deny /dev/shm writes in bash child.
+                # In standalone focused unittest mode, verify single-layer fail-closed Landlock
+                # (no /dev/shm ever allowed) while blocking /tmp, /dev/shm, parent, /opt/data, cred.
                 with tempfile.TemporaryDirectory(prefix="survivor-cred-probe-") as outside_dir:
                     cred_file = _write_url_file(Path(outside_dir), "SECRET_API_KEY=do-not-read\n", mode=0o600, name="cred.env")
                     env["PROBE_CRED_FILE"] = str(cred_file)
 
                     def _confined_preexec():
                         _socket_denied_preexec()
-                        offline_mod.confine_filesystem(REPO_ROOT, allow_shm=True)
-                        # Verify Layer 1 allows multiprocessing SemLock
-                        sem_lock = multiprocessing.get_context("fork").Lock()
-                        with sem_lock:
-                            pass
-                        # Stack Layer 2 (strict scratch-only, no /dev/shm) for the bash child
-                        offline_mod.confine_filesystem(REPO_ROOT, allow_shm=False)
+                        offline_mod.confine_filesystem(REPO_ROOT)
 
                     try:
                         proc = subprocess.run(
@@ -1513,6 +1506,201 @@ class TickHeartbeatUnitTests(unittest.TestCase):
             self.assertIn("CONFINED_SUB_BYPASS=DENIED", lines, f"Confined subclass bypass allowed! stdout={proc.stdout!r}")
             self.assertIn("NORMAL_RC=0", lines, f"Normal tick wrapper failed! stdout={proc.stdout!r}")
             self.assertIn("PREEXEC_SHM=DENIED", lines, f"user_preexec ran before strict Landlock! stdout={proc.stdout!r}")
+
+    def test_offline_isolate_denies_shm_in_parent_and_direct_fork_while_preserving_mp_fork(self):
+        """offline.isolate() must kernel-deny /dev/shm in parent, os.fork, and libc.fork while preserving fork Lock/RLock/Event/Value/Condition."""
+        import multiprocessing
+
+        offline_path = REPO_ROOT / "offline.py"
+        in_packaged_bundle = offline_path.is_file()
+        if not in_packaged_bundle:
+            offline_path = REPO_ROOT / "release" / "offline.py"
+        self.assertTrue(offline_path.is_file(), f"Missing offline harness: {offline_path}")
+
+        def _probe_raw_shm_open(libc, probe_path):
+            ctypes.set_errno(0)
+            fd = libc.open(
+                os.fsencode(probe_path),
+                ctypes.c_int(os.O_WRONLY | os.O_CREAT | os.O_EXCL),
+                ctypes.c_int(0o600),
+            )
+            if fd < 0:
+                err = ctypes.get_errno()
+                return "DENIED" if err == errno.EACCES else f"ERRNO_{err}"
+            os.close(fd)
+            libc.unlink(os.fsencode(probe_path))
+            return "ALLOWED"
+
+        if in_packaged_bundle:
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            libc.fork.restype = ctypes.c_int
+            pid = os.getpid()
+
+            # 1. Parent raw libc.open(/dev/shm/...) must be EACCES-denied by kernel Landlock.
+            parent_probe = Path("/dev/shm") / f"survivor-parent-shm-{pid}"
+            self.assertEqual(_probe_raw_shm_open(libc, parent_probe), "DENIED")
+            self.assertFalse(parent_probe.exists())
+
+            # 2. Direct os.fork() child raw libc.open(/dev/shm/...) must be EACCES-denied.
+            os_fork_probe = Path("/dev/shm") / f"survivor-osfork-shm-{pid}"
+            r_fd, w_fd = os.pipe()
+            child_pid = os.fork()
+            if child_pid == 0:
+                os.close(r_fd)
+                res = _probe_raw_shm_open(libc, os_fork_probe)
+                os.write(w_fd, res.encode("utf-8"))
+                os.close(w_fd)
+                os._exit(0)
+            os.close(w_fd)
+            try:
+                out = os.read(r_fd, 64).decode("utf-8")
+            finally:
+                os.close(r_fd)
+                _, status = os.waitpid(child_pid, 0)
+            self.assertEqual(status, 0)
+            self.assertEqual(out, "DENIED", f"Direct os.fork() child escaped to /dev/shm: {out!r}")
+            self.assertFalse(os_fork_probe.exists())
+
+            # 3. Raw libc.fork() child raw libc.open(/dev/shm/...) must be EACCES-denied.
+            libc_fork_probe = Path("/dev/shm") / f"survivor-libcfork-shm-{pid}"
+            r_fd, w_fd = os.pipe()
+            raw_pid = libc.fork()
+            self.assertGreaterEqual(raw_pid, 0)
+            if raw_pid == 0:
+                os.close(r_fd)
+                res = _probe_raw_shm_open(libc, libc_fork_probe)
+                os.write(w_fd, res.encode("utf-8"))
+                os.close(w_fd)
+                os._exit(0)
+            os.close(w_fd)
+            try:
+                out = os.read(r_fd, 64).decode("utf-8")
+            finally:
+                os.close(r_fd)
+                _, status = os.waitpid(raw_pid, 0)
+            self.assertEqual(status, 0)
+            self.assertEqual(out, "DENIED", f"Raw libc.fork() child escaped to /dev/shm: {out!r}")
+            self.assertFalse(libc_fork_probe.exists())
+
+            # 4. Real multiprocessing fork Lock/RLock/Event/Value/Condition must still work offline.
+            ctx = multiprocessing.get_context("fork")
+            lock = ctx.Lock()
+            rlock = ctx.RLock()
+            ev = ctx.Event()
+            val = ctx.Value("d", 1.5)
+            cond = ctx.Condition()
+            mp_probe = Path("/dev/shm") / f"survivor-mpfork-shm-{pid}"
+
+            def _worker():
+                if _probe_raw_shm_open(libc, mp_probe) != "DENIED":
+                    os._exit(42)
+                with lock:
+                    with rlock:
+                        with rlock:
+                            val.value = 7.25
+                ev.set()
+                with cond:
+                    cond.notify_all()
+
+            p = ctx.Process(target=_worker)
+            with cond:
+                p.start()
+                self.assertTrue(cond.wait(timeout=5.0), "Condition.wait timed out")
+            self.assertTrue(ev.wait(timeout=5.0), "Event.wait timed out")
+            p.join(timeout=5.0)
+            self.assertEqual(p.exitcode, 0, f"mp fork worker failed with exitcode={p.exitcode}")
+            self.assertEqual(val.value, 7.25)
+            self.assertFalse(mp_probe.exists())
+            return
+
+        # Standalone mode: execute real offline.py isolate() in an isolated -I -B -S child process.
+        with tempfile.TemporaryDirectory(dir=REPO_ROOT) as tmp:
+            scratch = Path(tmp).resolve()
+            (scratch / "offline.py").write_bytes(offline_path.read_bytes())
+            (scratch / "app").mkdir()
+            fresh = scratch / "venv"
+            (fresh / "bin").mkdir(parents=True)
+            py_link = fresh / "bin" / "python"
+            os.symlink(sys.executable, py_link)
+
+            driver = scratch / "direct_fork_driver.py"
+            driver.write_text(
+                "import ctypes, errno, multiprocessing, os, sys\n"
+                "from pathlib import Path\n"
+                f"sys.path.insert(0, {str(scratch)!r})\n"
+                "import offline\n"
+                f"offline.isolate(Path({str(fresh)!r}))\n"
+                "libc = ctypes.CDLL('libc.so.6', use_errno=True)\n"
+                "libc.fork.restype = ctypes.c_int\n"
+                "def probe(path):\n"
+                "    ctypes.set_errno(0)\n"
+                "    fd = libc.open(os.fsencode(path), ctypes.c_int(os.O_WRONLY | os.O_CREAT | os.O_EXCL), ctypes.c_int(0o600))\n"
+                "    if fd < 0:\n"
+                "        err = ctypes.get_errno()\n"
+                "        return 'DENIED' if err == errno.EACCES else f'ERRNO_{err}'\n"
+                "    os.close(fd)\n"
+                "    libc.unlink(os.fsencode(path))\n"
+                "    return 'ALLOWED'\n"
+                "pid = os.getpid()\n"
+                "print('PARENT_SHM=' + probe(Path('/dev/shm') / f'survivor-parent-shm-{pid}'))\n"
+                "r, w = os.pipe()\n"
+                "cpid = os.fork()\n"
+                "if cpid == 0:\n"
+                "    os.close(r)\n"
+                "    os.write(w, probe(Path('/dev/shm') / f'survivor-osfork-shm-{pid}').encode())\n"
+                "    os.close(w)\n"
+                "    os._exit(0)\n"
+                "os.close(w)\n"
+                "print('OS_FORK_SHM=' + os.read(r, 64).decode())\n"
+                "os.close(r)\n"
+                "_, st = os.waitpid(cpid, 0)\n"
+                "assert st == 0\n"
+                "r, w = os.pipe()\n"
+                "rpid = libc.fork()\n"
+                "assert rpid >= 0\n"
+                "if rpid == 0:\n"
+                "    os.close(r)\n"
+                "    os.write(w, probe(Path('/dev/shm') / f'survivor-libcfork-shm-{pid}').encode())\n"
+                "    os.close(w)\n"
+                "    os._exit(0)\n"
+                "os.close(w)\n"
+                "print('LIBC_FORK_SHM=' + os.read(r, 64).decode())\n"
+                "os.close(r)\n"
+                "_, st = os.waitpid(rpid, 0)\n"
+                "assert st == 0\n"
+                "ctx = multiprocessing.get_context('fork')\n"
+                "lock, rlock, ev, val, cond = ctx.Lock(), ctx.RLock(), ctx.Event(), ctx.Value('d', 1.5), ctx.Condition()\n"
+                "def worker():\n"
+                "    if probe(Path('/dev/shm') / f'survivor-mpfork-shm-{pid}') != 'DENIED':\n"
+                "        os._exit(42)\n"
+                "    with lock:\n"
+                "        with rlock:\n"
+                "            with rlock:\n"
+                "                val.value = 7.25\n"
+                "    ev.set()\n"
+                "    with cond:\n"
+                "        cond.notify_all()\n"
+                "p = ctx.Process(target=worker)\n"
+                "with cond:\n"
+                "    p.start()\n"
+                "    ok_cond = cond.wait(timeout=5.0)\n"
+                "ok_ev = ev.wait(timeout=5.0)\n"
+                "p.join(timeout=5.0)\n"
+                "print(f'MP_FORK_OK={ok_cond and ok_ev and p.exitcode == 0 and val.value == 7.25}')\n",
+                encoding="utf-8",
+            )
+            proc = subprocess.run(
+                [str(py_link), "-I", "-B", "-S", str(driver)],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(proc.returncode, 0, f"Driver failed: stdout={proc.stdout!r} stderr={proc.stderr!r}")
+            lines = set(proc.stdout.splitlines())
+            self.assertIn("PARENT_SHM=DENIED", lines, f"Parent escaped to /dev/shm! stdout={proc.stdout!r}")
+            self.assertIn("OS_FORK_SHM=DENIED", lines, f"Direct os.fork() child escaped to /dev/shm! stdout={proc.stdout!r}")
+            self.assertIn("LIBC_FORK_SHM=DENIED", lines, f"Raw libc.fork() child escaped to /dev/shm! stdout={proc.stdout!r}")
+            self.assertIn("MP_FORK_OK=True", lines, f"Multiprocessing fork primitives failed! stdout={proc.stdout!r}")
 
 
 if __name__ == "__main__":
