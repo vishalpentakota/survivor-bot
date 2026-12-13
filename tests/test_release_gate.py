@@ -173,13 +173,11 @@ class CandidateArchiveScriptAllowlistTests(unittest.TestCase):
                 src = REPO_ROOT / name
             (root / "release" / name).write_bytes(src.read_bytes())
 
-        (root / "scripts").mkdir(parents=True)
-        mirror_src = REPO_ROOT / "scripts" / "survivor_board_mirror.py"
-        (root / "scripts" / "survivor_board_mirror.py").write_bytes(mirror_src.read_bytes())
-
-        (root / "staging-handoffs").mkdir(parents=True)
-        renewal_src = REPO_ROOT / "staging-handoffs" / "renew_dhan_token_only.py"
-        (root / "staging-handoffs" / "renew_dhan_token_only.py").write_bytes(renewal_src.read_bytes())
+        for rel in parity.SCRIPT_TEST_FILES:
+            src = REPO_ROOT / rel
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
 
         (root / "tests").mkdir(parents=True)
         renewal_test_src = REPO_ROOT / "tests" / "test_renew_dhan_token_only.py"

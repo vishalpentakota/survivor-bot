@@ -9,6 +9,7 @@ __pycache__/
 # Secrets, runtime state, journals, ledgers, locks, and logs (never commit)
 .env
 app/.env
+app/.watchdog_ping_url
 app/.dhan_token_state.json
 app/.dhan_token_state.json.lock
 app/.dhan_token_state.json.flock

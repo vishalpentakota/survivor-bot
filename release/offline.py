@@ -10,12 +10,16 @@ from hashlib import sha256
 from importlib.metadata import distributions
 import io
 import json
+import mmap
 import os
 from pathlib import Path
 import shutil
 import socket
+import stat
 import subprocess
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 
@@ -98,8 +102,334 @@ def build(local_python, fresh):
                       "python": sys.version.split()[0], "installed_distributions": dependencies}))
 
 
+_LANDLOCK_CREATE_RULESET_VERSION = 1 << 0
+_LANDLOCK_RULE_PATH_BENEATH = 1
+_PR_SET_NO_NEW_PRIVS = 38
+
+_LL_FS_EXECUTE = 1 << 0
+_LL_FS_WRITE_FILE = 1 << 1
+_LL_FS_READ_FILE = 1 << 2
+_LL_FS_READ_DIR = 1 << 3
+_LL_FS_REMOVE_DIR = 1 << 4
+_LL_FS_REMOVE_FILE = 1 << 5
+_LL_FS_MAKE_CHAR = 1 << 6
+_LL_FS_MAKE_DIR = 1 << 7
+_LL_FS_MAKE_REG = 1 << 8
+_LL_FS_MAKE_SOCK = 1 << 9
+_LL_FS_MAKE_FIFO = 1 << 10
+_LL_FS_MAKE_BLOCK = 1 << 11
+_LL_FS_MAKE_SYM = 1 << 12
+_LL_FS_REFER = 1 << 13
+_LL_FS_TRUNCATE = 1 << 14
+
+
+class _LandlockRulesetAttr(ctypes.Structure):
+    _fields_ = [("handled_access_fs", ctypes.c_uint64)]
+
+
+class _LandlockPathBeneathAttr(ctypes.Structure):
+    _layout_ = "ms"
+    _pack_ = 1
+    _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
+
+
+def confine_filesystem(scratch_root, *, libseccomp=None):
+    """Confine this process and all child processes to scratch_root via Linux Landlock (never allowing /dev/shm)."""
+    scratch = Path(scratch_root).resolve()
+    require(scratch.is_dir(), f"Scratch root does not exist: {scratch}")
+
+    seccomp = libseccomp if libseccomp is not None else ctypes.CDLL("libseccomp.so.2")
+    seccomp.seccomp_syscall_resolve_name.argtypes = [ctypes.c_char_p]
+    sys_create = seccomp.seccomp_syscall_resolve_name(b"landlock_create_ruleset")
+    sys_add = seccomp.seccomp_syscall_resolve_name(b"landlock_add_rule")
+    sys_restrict = seccomp.seccomp_syscall_resolve_name(b"landlock_restrict_self")
+    require(min(sys_create, sys_add, sys_restrict) >= 0, "Landlock syscalls unavailable")
+
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    libc.prctl.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]
+    libc.prctl.restype = ctypes.c_int
+
+    abi = libc.syscall(ctypes.c_long(sys_create), ctypes.c_void_p(0), ctypes.c_size_t(0),
+                       ctypes.c_uint32(_LANDLOCK_CREATE_RULESET_VERSION))
+    require(abi >= 1, f"Landlock unavailable (errno={ctypes.get_errno()})")
+
+    handled = (
+        _LL_FS_EXECUTE | _LL_FS_WRITE_FILE | _LL_FS_READ_FILE | _LL_FS_READ_DIR
+        | _LL_FS_REMOVE_DIR | _LL_FS_REMOVE_FILE | _LL_FS_MAKE_CHAR | _LL_FS_MAKE_DIR
+        | _LL_FS_MAKE_REG | _LL_FS_MAKE_SOCK | _LL_FS_MAKE_FIFO | _LL_FS_MAKE_BLOCK
+        | _LL_FS_MAKE_SYM
+    )
+    if abi >= 2:
+        handled |= _LL_FS_REFER
+    if abi >= 3:
+        handled |= _LL_FS_TRUNCATE
+
+    file_mask = _LL_FS_EXECUTE | _LL_FS_WRITE_FILE | _LL_FS_READ_FILE | (_LL_FS_TRUNCATE if abi >= 3 else 0)
+    ro_exec_dir = _LL_FS_EXECUTE | _LL_FS_READ_FILE | _LL_FS_READ_DIR
+    ro_dir = _LL_FS_READ_FILE | _LL_FS_READ_DIR
+    dev_null_access = _LL_FS_READ_FILE | _LL_FS_WRITE_FILE | (_LL_FS_TRUNCATE if abi >= 3 else 0)
+
+    attr = _LandlockRulesetAttr(handled_access_fs=handled)
+    ruleset_fd = libc.syscall(
+        ctypes.c_long(sys_create),
+        ctypes.byref(attr),
+        ctypes.c_size_t(ctypes.sizeof(attr)),
+        ctypes.c_uint32(0),
+    )
+    require(ruleset_fd >= 0, f"Cannot create Landlock ruleset (errno={ctypes.get_errno()})")
+
+    def allow(path, access, *, required=False):
+        target = Path(path)
+        if not target.exists():
+            require(not required, f"Missing required Landlock path: {target}")
+            return
+        fd = os.open(str(target), os.O_PATH | os.O_CLOEXEC)
+        try:
+            st = os.fstat(fd)
+            effective = access if stat.S_ISDIR(st.st_mode) else (access & file_mask)
+            rule = _LandlockPathBeneathAttr(allowed_access=effective, parent_fd=fd)
+            rc = libc.syscall(
+                ctypes.c_long(sys_add),
+                ctypes.c_int(ruleset_fd),
+                ctypes.c_int(_LANDLOCK_RULE_PATH_BENEATH),
+                ctypes.byref(rule),
+                ctypes.c_uint32(0),
+            )
+            require(rc == 0, f"Cannot add Landlock rule for {target} (errno={ctypes.get_errno()})")
+        finally:
+            os.close(fd)
+
+    try:
+        # Full read/write/exec/create/remove/refer/truncate strictly inside scratch_root.
+        allow(scratch, handled, required=True)
+        # Read+exec only for system binaries/libraries and the base Python installation.
+        for ro_exec_path in (Path("/usr"), Path(sys.base_prefix).resolve()):
+            allow(ro_exec_path, ro_exec_dir, required=True)
+        for legacy_dir in (Path("/bin"), Path("/lib"), Path("/lib64")):
+            if legacy_dir.exists() and not legacy_dir.is_symlink():
+                allow(legacy_dir, ro_exec_dir)
+        # Minimal read-only runtime metadata in /etc (never /etc/shadow, /etc/ssh, /opt/data, /home, /root, /tmp).
+        for etc_path in (
+            "/etc/ld.so.cache",
+            "/etc/ld.so.conf",
+            "/etc/ld.so.conf.d",
+            "/etc/localtime",
+            "/etc/nsswitch.conf",
+            "/etc/passwd",
+            "/etc/group",
+        ):
+            allow(etc_path, ro_dir)
+        # Minimal /dev and /proc/self entries needed by Python, bash redirection, and fd readlink.
+        allow("/dev/null", dev_null_access, required=True)
+        allow("/dev/urandom", _LL_FS_READ_FILE)
+        allow("/dev/zero", _LL_FS_READ_FILE)
+        allow("/proc/self", ro_dir, required=True)
+
+        require(libc.prctl(_PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0,
+                f"Cannot set PR_SET_NO_NEW_PRIVS (errno={ctypes.get_errno()})")
+        require(libc.syscall(ctypes.c_long(sys_restrict), ctypes.c_int(ruleset_fd), ctypes.c_uint32(0)) == 0,
+                f"Cannot enforce Landlock ruleset (errno={ctypes.get_errno()})")
+    finally:
+        os.close(ruleset_fd)
+    return int(abi)
+
+
+class _Timespec(ctypes.Structure):
+    _fields_ = [("tv_sec", ctypes.c_long), ("tv_nsec", ctypes.c_long)]
+
+
+def _install_anon_semlock(scratch_root):
+    """Back fork-context multiprocessing SemLocks with anonymous shared-memory POSIX semaphores (no /dev/shm)."""
+    import multiprocessing.heap as mp_heap
+    import multiprocessing.synchronize as mp_sync
+
+    mp_heap.Arena._dir_candidates = [str(scratch_root)]
+
+    libc = ctypes.CDLL("libc.so.6", use_errno=True)
+    libc.sem_init.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_uint]
+    libc.sem_init.restype = ctypes.c_int
+    libc.sem_wait.argtypes = [ctypes.c_void_p]
+    libc.sem_wait.restype = ctypes.c_int
+    libc.sem_trywait.argtypes = [ctypes.c_void_p]
+    libc.sem_trywait.restype = ctypes.c_int
+    libc.sem_post.argtypes = [ctypes.c_void_p]
+    libc.sem_post.restype = ctypes.c_int
+    libc.sem_getvalue.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int)]
+    libc.sem_getvalue.restype = ctypes.c_int
+    use_clockwait = hasattr(libc, "sem_clockwait") and hasattr(time, "CLOCK_MONOTONIC")
+    if use_clockwait:
+        libc.sem_clockwait.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(_Timespec)]
+        libc.sem_clockwait.restype = ctypes.c_int
+    else:
+        libc.sem_timedwait.argtypes = [ctypes.c_void_p, ctypes.POINTER(_Timespec)]
+        libc.sem_timedwait.restype = ctypes.c_int
+
+    recursive_mutex = mp_sync.RECURSIVE_MUTEX
+
+    class _AnonSemLock:
+        __slots__ = ("_mm", "_addr", "handle", "kind", "maxvalue", "name", "_count_val", "_last_tid")
+
+        def __init__(self, kind, value, maxvalue):
+            if value < 0 or value > maxvalue:
+                raise ValueError("semaphore initial value out of range")
+            mm = mmap.mmap(
+                -1,
+                64,
+                flags=mmap.MAP_SHARED | mmap.MAP_ANONYMOUS,
+                prot=mmap.PROT_READ | mmap.PROT_WRITE,
+            )
+            buf = ctypes.c_char.from_buffer(mm)
+            addr = ctypes.addressof(buf)
+            del buf
+            ctypes.set_errno(0)
+            if libc.sem_init(addr, 1, value) != 0:
+                err = ctypes.get_errno()
+                mm.close()
+                raise OSError(err, os.strerror(err))
+            self._mm = mm
+            self._addr = addr
+            self.handle = addr
+            self.kind = kind
+            self.maxvalue = maxvalue
+            self.name = None
+            self._count_val = 0
+            self._last_tid = 0
+
+        def _after_fork(self):
+            self._count_val = 0
+            self._last_tid = 0
+
+        def _is_mine(self):
+            return self._count_val > 0 and self._last_tid == threading.get_ident()
+
+        def _count(self):
+            return self._count_val
+
+        def _get_value(self):
+            sval = ctypes.c_int()
+            ctypes.set_errno(0)
+            if libc.sem_getvalue(self._addr, ctypes.byref(sval)) != 0:
+                err = ctypes.get_errno()
+                raise OSError(err, os.strerror(err))
+            return sval.value
+
+        def _is_zero(self):
+            return self._get_value() == 0
+
+        def acquire(self, block=True, timeout=None):
+            tid = threading.get_ident()
+            if self.kind == recursive_mutex and self._count_val > 0 and self._last_tid == tid:
+                self._count_val += 1
+                return True
+            if not block or (timeout is not None and timeout <= 0):
+                while True:
+                    ctypes.set_errno(0)
+                    if libc.sem_trywait(self._addr) == 0:
+                        break
+                    err = ctypes.get_errno()
+                    if err == errno.EINTR:
+                        continue
+                    if err == errno.EAGAIN:
+                        return False
+                    raise OSError(err, os.strerror(err))
+            elif timeout is None:
+                while True:
+                    ctypes.set_errno(0)
+                    if libc.sem_wait(self._addr) == 0:
+                        break
+                    err = ctypes.get_errno()
+                    if err == errno.EINTR:
+                        continue
+                    raise OSError(err, os.strerror(err))
+            else:
+                if use_clockwait:
+                    deadline = time.clock_gettime(time.CLOCK_MONOTONIC) + timeout
+                else:
+                    deadline = time.time() + timeout
+                sec = int(deadline)
+                nsec = int((deadline - sec) * 1_000_000_000)
+                if nsec < 0:
+                    nsec = 0
+                elif nsec >= 1_000_000_000:
+                    sec += 1
+                    nsec -= 1_000_000_000
+                ts = _Timespec(sec, nsec)
+                while True:
+                    ctypes.set_errno(0)
+                    if use_clockwait:
+                        rc = libc.sem_clockwait(self._addr, time.CLOCK_MONOTONIC, ctypes.byref(ts))
+                    else:
+                        rc = libc.sem_timedwait(self._addr, ctypes.byref(ts))
+                    if rc == 0:
+                        break
+                    err = ctypes.get_errno()
+                    if err == errno.EINTR:
+                        continue
+                    if err == errno.ETIMEDOUT:
+                        return False
+                    raise OSError(err, os.strerror(err))
+            self._last_tid = tid
+            self._count_val += 1
+            return True
+
+        def release(self):
+            if self.kind == recursive_mutex:
+                if not self._is_mine():
+                    raise AssertionError("attempt to release recursive lock not owned by thread")
+                if self._count_val > 1:
+                    self._count_val -= 1
+                    return
+                prev_tid = self._last_tid
+                self._count_val = 0
+                self._last_tid = 0
+                ctypes.set_errno(0)
+                if libc.sem_post(self._addr) != 0:
+                    err = ctypes.get_errno()
+                    self._count_val = 1
+                    self._last_tid = prev_tid
+                    raise OSError(err, os.strerror(err))
+                return
+            if self._get_value() >= self.maxvalue:
+                raise ValueError("semaphore or lock released too many times")
+            self._count_val -= 1
+            if self._count_val <= 0:
+                self._last_tid = 0
+            ctypes.set_errno(0)
+            if libc.sem_post(self._addr) != 0:
+                err = ctypes.get_errno()
+                self._count_val += 1
+                raise OSError(err, os.strerror(err))
+
+        def __enter__(self):
+            return self.acquire()
+
+        def __exit__(self, *args):
+            self.release()
+
+    orig_mp = mp_sync._multiprocessing
+    orig_semlock = orig_mp.SemLock
+
+    class _SemLockFactory:
+        SEM_VALUE_MAX = orig_semlock.SEM_VALUE_MAX
+        _rebuild = orig_semlock._rebuild
+
+        def __new__(cls, kind, value, maxvalue, name, unlink_now):
+            if unlink_now:
+                return _AnonSemLock(kind, value, maxvalue)
+            return orig_semlock(kind, value, maxvalue, name, unlink_now)
+
+    class _MPProxy:
+        SemLock = _SemLockFactory
+
+        def __getattr__(self, item):
+            return getattr(orig_mp, item)
+
+    mp_sync._multiprocessing = _MPProxy()
+
+
 def isolate(fresh):
-    """Deny sockets in native code as well as Python before importing app code."""
+    """Deny sockets and confine filesystem to scratch in native code as well as Python before importing app code."""
     require(sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode,
             "Run with -I -B -S")
     require(Path(sys.executable).parent.parent == fresh and fresh.is_relative_to(ROOT),
@@ -128,12 +458,96 @@ def isolate(fresh):
     else:
         raise RuntimeError("Kernel socket denial failed")
 
+    abi = confine_filesystem(ROOT, libseccomp=lib)
+    for probe in (
+        ROOT.parent / f".landlock-probe-{os.getpid()}",
+        Path(f"/tmp/.landlock-probe-{os.getpid()}"),
+        Path(f"/dev/shm/.landlock-probe-{os.getpid()}"),
+    ):
+        try:
+            fd = os.open(str(probe), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except PermissionError:
+            pass
+        else:
+            os.close(fd)
+            probe.unlink(missing_ok=True)
+            raise RuntimeError(f"Kernel filesystem write denial failed for {probe}")
+    for ro_probe in (ROOT.parent, Path("/dev/shm")):
+        try:
+            fd = os.open(str(ro_probe), os.O_RDONLY)
+        except PermissionError:
+            pass
+        else:
+            os.close(fd)
+            raise RuntimeError(f"Kernel filesystem read denial failed for {ro_probe}")
+    print(f"Kernel filesystem confinement verified (Landlock ABI v{abi})")
+
     # No caller credentials, user site, installed .pth execution or external launchers.
     os.environ.clear()
     os.environ.update(isolated_env(ROOT))
     os.chdir(ROOT)
     site = fresh / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
     sys.path.extend([str(APP), str(site)])
+    _install_anon_semlock(ROOT)
+
+    # Gate allowed tick wrapper subprocesses through _ConfinedPopen so base subprocess.Popen
+    # (or subclasses) cannot reach the audit allowlist directly. Strict Landlock (including
+    # /dev/shm denial) is already kernel-enforced in the parent and inherited by all children.
+    base_popen = subprocess.Popen
+    _confined_popen_state = threading.local()
+
+    def _is_allowed_tick_script(raw_path):
+        if type(raw_path) is not str:
+            return False
+        try:
+            path = Path(raw_path)
+            if not path.is_absolute() or path.name != "survivor_tick.sh" or path.is_symlink() or not path.is_file():
+                return False
+            resolved = path.resolve()
+            return resolved.is_relative_to(ROOT) and resolved.name == "survivor_tick.sh"
+        except (OSError, ValueError):
+            return False
+
+    def _decode_cmd(raw_args):
+        if not isinstance(raw_args, (list, tuple)) or len(raw_args) < 2:
+            return None
+        try:
+            parts = []
+            for part in raw_args:
+                decoded = os.fsdecode(part)
+                parts.append(decoded if type(decoded) is str else str.__str__(decoded))
+            return tuple(parts)
+        except TypeError:
+            return None
+
+    def _exact_str_cmd(raw_args):
+        if type(raw_args) not in (list, tuple) or len(raw_args) < 2:
+            return None
+        if not all(type(part) is str for part in raw_args):
+            return None
+        return tuple(raw_args)
+
+    class _ConfinedPopen(base_popen):
+        def __init__(self, args, *pargs, **kwargs):
+            cmd = _decode_cmd(args)
+            allowed_tick = (
+                type(self) is _ConfinedPopen
+                and cmd is not None
+                and cmd[0] == "/bin/bash"
+                and _is_allowed_tick_script(cmd[1])
+            )
+            if allowed_tick:
+                _confined_popen_state.allowed_cmd = cmd
+                _confined_popen_state.stage = "popen"
+                try:
+                    base_popen.__init__(self, list(cmd), *pargs, **kwargs)
+                finally:
+                    _confined_popen_state.allowed_cmd = None
+                    _confined_popen_state.stage = None
+            else:
+                base_popen.__init__(self, args, *pargs, **kwargs)
+
+    subprocess.Popen = _ConfinedPopen
 
     def audit(event, args):
         if event == "open" and not isinstance(args[0], int):
@@ -149,7 +563,19 @@ def isolate(fresh):
                 if not Path(name).resolve().is_relative_to(ROOT):
                     raise PermissionError("Mutation outside scratch denied")
         if event in {"subprocess.Popen", "os.posix_spawn"} and args[:2] == ("/bin/sleep", ["/bin/sleep", "0.05"]):
-            return  # Existing dead-owner test; seccomp is inherited.
+            return  # Existing dead-owner test; seccomp and Landlock are kernel-inherited.
+        if event in {"subprocess.Popen", "os.posix_spawn"} and type(args[0]) is str and args[0] == "/bin/bash":
+            cmd = _exact_str_cmd(args[1])
+            token = getattr(_confined_popen_state, "allowed_cmd", None)
+            stage = getattr(_confined_popen_state, "stage", None)
+            if cmd is not None and token is not None and cmd == token and _is_allowed_tick_script(cmd[1]):
+                if event == "subprocess.Popen" and stage == "popen":
+                    _confined_popen_state.stage = "posix_spawn"
+                    return  # Advance state to optional Python 3.14 os.posix_spawn within same _ConfinedPopen.__init__.
+                if event == "os.posix_spawn" and stage == "posix_spawn":
+                    _confined_popen_state.allowed_cmd = None
+                    _confined_popen_state.stage = None
+                    return  # Exact authorized second event within same _ConfinedPopen.__init__; seccomp & Landlock are kernel-inherited.
         if event in {"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"}:
             raise PermissionError("External process denied")
     sys.addaudithook(audit)

@@ -103,6 +103,12 @@ HARNESS = ("offline.py", "rollback_preflight.py", "requirements-offline.txt", "R
 RELEASE_TEST_FILES = ("parity.py", "rollback_preflight.py", "source_review.py", "source-provenance.json")
 SCRIPT_TEST_FILES = (
     "scripts/survivor_board_mirror.py",
+    "scripts/survivor_tick_heartbeat.py",
+    "scripts/survivor_tick.sh",
+    "scripts/survivor_eod.sh",
+    "scripts/survivor_premarket.sh",
+    "scripts/survivor_reconcile.sh",
+    "scripts/survivor_probe.sh",
     "staging-handoffs/renew_dhan_token_only.py",
 )
 PINNED_SCRIPT_TEST_FILES = {
