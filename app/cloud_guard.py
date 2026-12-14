@@ -35,12 +35,24 @@ class ReadOnlyBroker:
     ORDER_WRITES = frozenset({"place_order", "modify_order", "cancel_order"})
 
     def __init__(self, broker, *, policy=None, allow_writes: bool = True):
+        if broker is not None and getattr(broker, "quote_data", None) is not None:
+            from market_preflight import bind_quote_rate_limit
+            bind_quote_rate_limit(broker, require_quote_data=False)
         self._broker = broker
         # Standalone callers can still opt in using the process switch.
         self._policy = (
             policy if policy is not None
             else RolePolicy(trade=allow_writes and live_trading_enabled())
         )
+
+    @property
+    def quote_data(self):
+        """Return a verified `_PacedQuoteCallable` routing Full Quote calls through the shared limiter."""
+        from market_preflight import _PacedQuoteCallable
+        fn = self._broker.quote_data
+        if type(fn) is _PacedQuoteCallable:
+            return fn
+        return _PacedQuoteCallable(fn)
 
     def _place_exit_order(self, **kwargs):
         """Submit a market exit built from a verified broker position."""

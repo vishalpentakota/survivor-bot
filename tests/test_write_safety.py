@@ -68,6 +68,13 @@ class WriteSafetyTests(unittest.TestCase):
         stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
         self.engine = importlib.import_module("survivor_engine")
         self.token_module = importlib.import_module("dhan_broker")
+        preflight_module = importlib.import_module("market_preflight")
+        quote_lock_dir = stack.enter_context(tempfile.TemporaryDirectory(prefix="survivor_qrl_"))
+        stack.enter_context(patch.object(
+            preflight_module, "QUOTE_RATE_LIMIT_FILE",
+            os.path.join(quote_lock_dir, ".dhan_quote_rate_limit.lock"),
+        ))
+        stack.enter_context(patch.object(preflight_module, "QUOTE_MIN_INTERVAL_SECONDS", 0.0))
         stack.enter_context(patch.object(self.token_module, "load_env_file"))
         stack.enter_context(patch.object(self.engine, "load_env_file"))
 

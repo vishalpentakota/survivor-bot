@@ -61,6 +61,8 @@ class BrokerUnavailableIntegrationTests(unittest.TestCase):
                 "class dhanhq:\n"
                 "    def __init__(self, *a, **kw):\n"
                 "        raise AssertionError('unexpected dhanhq SDK construction in offline sandbox')\n"
+                "    def quote_data(self, *a, **kw):\n"
+                "        raise AssertionError('unexpected quote_data in offline sandbox')\n"
             )
             (stubs / "dhanhq.py").write_text(
                 sdk_stub_source if sdk_stub_source is not None else default_sdk_stub,
@@ -193,6 +195,8 @@ class BrokerUnavailableIntegrationTests(unittest.TestCase):
             "        raise AssertionError('cancel_order forbidden')\n"
             "    def modify_order(self, *a, **kw):\n"
             "        raise AssertionError('modify_order forbidden')\n"
+            "    def quote_data(self, *a, **kw):\n"
+            "        raise AssertionError('unexpected quote_data in offline sandbox')\n"
         )
 
     def test_main_entrypoint_subprocess_armed_replay_cached_token_sdk_failure_exits_nonzero(self):
