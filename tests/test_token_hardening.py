@@ -40,6 +40,9 @@ def _fake_dhanhq_module():
             self.ctx = ctx
             clients.append(ctx)
 
+        def quote_data(self, *args, **kwargs):
+            return {"status": "success", "data": {}}
+
     mod = SimpleNamespace(DhanContext=FakeDhanContext, dhanhq=FakeDhanHQ)
     return mod, contexts, clients
 

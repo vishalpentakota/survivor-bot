@@ -803,7 +803,16 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
         broker.quote_data.side_effect = self.token_module.CachedTokenUnavailable("broker down")
         calendar = Mock()
         market_preflight._QUOTE_RATE_LIMITER.reset()
-        with self.assertRaises(self.token_module.CachedTokenUnavailable):
+        with (
+            tempfile.TemporaryDirectory(prefix="survivor_qrl_") as qrl_dir,
+            patch.object(
+                market_preflight,
+                "QUOTE_RATE_LIMIT_FILE",
+                os.path.join(qrl_dir, ".dhan_quote_rate_limit.lock"),
+            ),
+            patch.object(market_preflight, "QUOTE_MIN_INTERVAL_SECONDS", 0.0),
+            self.assertRaises(self.token_module.CachedTokenUnavailable),
+        ):
             market_preflight.latest_quote(
                 broker, "13", "IDX_I", calendar, lambda: datetime(2026, 1, 5, 10, 0, tzinfo=self.engine.IST)
             )
@@ -822,6 +831,9 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
             class dhanhq:
                 def __init__(self, *a, **kw):
                     raise AssertionError("unexpected dhanhq SDK construction in offline sandbox")
+
+                def quote_data(self, *a, **kw):
+                    raise AssertionError("unexpected quote_data in offline sandbox")
         else:
             class DhanContext:
                 def __init__(self, client_id, token):
@@ -848,6 +860,9 @@ class BrokerUnavailableExitStatusTests(unittest.TestCase):
 
                 def modify_order(self, *a, **kw):
                     raise AssertionError("modify_order forbidden")
+
+                def quote_data(self, *a, **kw):
+                    raise AssertionError("unexpected quote_data in offline sandbox")
 
         mod.DhanContext = DhanContext
         mod.dhanhq = dhanhq

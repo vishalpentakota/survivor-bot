@@ -204,7 +204,10 @@ class MarketPreflightUncoveredBranchTests(unittest.TestCase):
             market_preflight.checked_bars(sub_min, now)
 
     def test_latest_quote_broker_unavailable_invalid_price_and_preopen_stale(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(market_preflight, "QUOTE_RATE_LIMIT_FILE",
+                           str(Path(tmp) / ".dhan_quote_rate_limit.lock")),
+              patch.object(market_preflight, "QUOTE_MIN_INTERVAL_SECONDS", 0.0)):
             self._write_calendar(tmp, {"source": "NSE", "sessions": {"2026-11-23": ["09:15", "15:30"]}})
             cal = market_preflight.ExchangeCalendar(tmp)
             now = datetime(2026, 11, 23, 9, 15, 20, tzinfo=IST)

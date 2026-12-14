@@ -8,7 +8,7 @@ e.g. 2026-12-08T18:00:00+05:30 or 2026-12-08T12:30:00Z) for offline-only preflig
 bytes are always identical.
 
 Target release source pin: app/dhan_broker.py SHA256
-d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078 (from
+d17a94aa929ab43e3feb09c6d4333c617100622ce635338f3b1d907c46a63ee0 (from
 origin/fix/token-hardening commit d62cdf87d9fcfe8fc8944cf943da10e324ff176b,
 using .flock locking), plus pinned cloud_guard.py and verified_exit.py.
 
@@ -43,8 +43,8 @@ LIVE = Path('/opt/data/Projects/Survivor-bot/survivor-cloud-migration')
 APP = LIVE / 'app'
 JOBS = Path('/opt/data/cron/jobs.json')
 PINNED = {
-    'dhan_broker.py': 'd7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078',
-    'cloud_guard.py': '504f9aa5c78f9bb829644a1c477994c1b6d17bc312d1613e66264dbd2e15540b',
+    'dhan_broker.py': 'd17a94aa929ab43e3feb09c6d4333c617100622ce635338f3b1d907c46a63ee0',
+    'cloud_guard.py': '5063c94e927e8452ff968b3c58bae5d0011195bdf43cafc837d5bf3a1a4914ad',
     'verified_exit.py': '2a3d9ca45da5edaf84678acadac20a4a6d643dfd30ecca424fb986ef52717f40',
 }
 _ISO_DATETIME_RE = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}')

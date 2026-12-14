@@ -291,6 +291,9 @@ class DhanTokenManager:
     def get_dhan_context(self):
         """Return a DhanContext object for use with dhanhq classes."""
         from dhanhq import DhanContext
+        from market_preflight import install_dhanhq_quote_rate_limit
+
+        install_dhanhq_quote_rate_limit(allow_missing=True)
         token = self.get_token()
         return DhanContext(self.client_id, token)
 

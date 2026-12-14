@@ -237,6 +237,10 @@ class SafeBehaviorRegression(unittest.TestCase):
                      ("FLATTEN_POLL_S", 0.001), ("FLATTEN_POLL_N", 3),
                      ("MONITOR_POLL_S", 0.01), ("CANDLE_FETCH_MIN_INTERVAL_S", 0.0)]:
             self.enterContext(patch.object(se, k, v))
+        import market_preflight as _mp
+        self.enterContext(patch.object(_mp, "QUOTE_RATE_LIMIT_FILE",
+                                       os.path.join(self.tmp, ".dhan_quote_rate_limit.lock")))
+        self.enterContext(patch.object(_mp, "QUOTE_MIN_INTERVAL_SECONDS", 0.0))
         # snapshot module globals we may patch per-test
         self._saved = {k: getattr(se, k) for k in
                        ("SurvivorDhanClient", "evaluate_index_signal",

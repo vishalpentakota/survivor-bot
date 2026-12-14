@@ -1,9 +1,58 @@
 {
   "modules": {
     "app/cloud_guard.py": {
-      "scopes": {},
+      "scopes": {
+        "<module>": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Module-level layout adjustment for ReadOnlyBroker quote_data property routing through the shared quote rate limiter. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Module-level layout adjustment for ReadOnlyBroker quote_data property routing through the shared quote rate limiter. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "2600d88b82aa20b61fa3860a1844119ed6ef8fd11899010627c46553af4c6bc4",
+            "deployed": "1d32ea979dec572bfa9b8ac5da6dc3cbcb6282b8af997349dcfe6522caa2224e"
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "ReadOnlyBroker.__init__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Bind quote_data on non-None wrapped broker via bind_quote_rate_limit(broker, require_quote_data=False) during ReadOnlyBroker construction. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Bind quote_data on non-None wrapped broker via bind_quote_rate_limit(broker, require_quote_data=False) during ReadOnlyBroker construction. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "f5892e88d20a5ff4295cfcbc00f070586e503663afc81d48d38112f575edc93c",
+            "deployed": "f6c5c396ade03648080f053342770da9ae7dd9691a973f8e6b1eabab8cf2acfa"
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "ReadOnlyBroker.quote_data": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Add quote_data property returning a verified _PacedQuoteCallable so broker.quote_data calls are always paced without double-gating. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Add quote_data property returning a verified _PacedQuoteCallable so broker.quote_data calls are always paced without double-gating. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "d8430dd15d422d3f398bc0df93617dbfde73dc23c28ddc72b0b89194aa846b71",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        }
+      },
       "source_sha256": {
-        "candidate": "504f9aa5c78f9bb829644a1c477994c1b6d17bc312d1613e66264dbd2e15540b",
+        "candidate": "5063c94e927e8452ff968b3c58bae5d0011195bdf43cafc837d5bf3a1a4914ad",
         "deployed": "504f9aa5c78f9bb829644a1c477994c1b6d17bc312d1613e66264dbd2e15540b"
       }
     },
@@ -96,6 +145,22 @@
             "token_hardening_signoff"
           ]
         },
+        "DhanTokenManager.get_dhan_context": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_real_installed_dhanhq_object_creation_offline_binds_quote_data_without_network",
+            "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access"
+          ],
+          "rationale": "Install class-level dhanhq quote rate-limit descriptor (allow_missing=True) before constructing DhanContext. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Install class-level dhanhq quote rate-limit descriptor (allow_missing=True) before constructing DhanContext. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "9c1c63f595c808eab3ad958c61cd5fb0a8e04937244dc4e54e4104bbd6c27a40",
+            "deployed": "19a2922f64634532dfad1d6a7d20bd9d0d24271256755becf507b3cf51b046d0"
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
         "_sanitize_auth_text": {
           "decision": "intentional",
           "qa": [
@@ -113,8 +178,8 @@
         }
       },
       "source_sha256": {
-        "candidate": "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078",
-        "deployed": "8d354116422c1d260761170c9df9e8ab776a91bc16692181e8fc6d8cd5d47659"
+        "candidate": "d17a94aa929ab43e3feb09c6d4333c617100622ce635338f3b1d907c46a63ee0",
+        "deployed": "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078"
       }
     },
     "app/entry_protection.py": {
@@ -496,18 +561,301 @@
       "scopes": {
         "<module>": {
           "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+              "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
+            ],
+            "rationale": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+            "reason": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+            "sha256": {
+              "candidate": "a038d6d6d52806ae24b849886a485598d8758ee5ea5bba1c5c2148e8c8b9bd36",
+              "deployed": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596"
+            },
+            "sources": [
+              "quote_limiter_signoff"
+            ]
+          },
           "qa": [
-            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
-            "test_quote_rate_limiter.test_exits_flatten_and_non_quote_orders_not_delayed_and_no_limiter_files_created"
+            "test_quote_rate_limit.test_fork_fresh_import_bootstrap_installs_class_patch_before_first_quote_and_fails_closed",
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
           ],
-          "rationale": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
-          "reason": "Adds the 1.1s interval constant, the _QuoteRateLimiter class, and one shared _QUOTE_RATE_LIMITER instance. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "rationale": "Add durable quote rate-limiter constants, QuoteRateLimitError, weakref limiter registry, os.register_at_fork hooks, SDK-boundary pacing classes/helpers, and bootstrap install_dhanhq_quote_rate_limit(allow_missing=True). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Add durable quote rate-limiter constants, QuoteRateLimitError, weakref limiter registry, os.register_at_fork hooks, SDK-boundary pacing classes/helpers, and bootstrap install_dhanhq_quote_rate_limit(allow_missing=True). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
           "sha256": {
-            "candidate": "a038d6d6d52806ae24b849886a485598d8758ee5ea5bba1c5c2148e8c8b9bd36",
-            "deployed": "1aea6ae64a106fcda61380a3ee5b4b9f7fc0dcb7e830ca53d07dba50dd3db596"
+            "candidate": "94be26a3e1927b0682689bd2cc8f41fb5d95a610da43e6af34ba15672f8097f5",
+            "deployed": "a038d6d6d52806ae24b849886a485598d8758ee5ea5bba1c5c2148e8c8b9bd36"
           },
           "sources": [
-            "quote_limiter_signoff"
+            "quote_limiter_signoff",
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "QuoteRateLimiter.__init__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_bounded_wait_fails_closed_on_contended_lock_or_insufficient_budget",
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
+          ],
+          "rationale": "Initialize QuoteRateLimiter with configurable timing/lock overrides, thread lock, active fd tracker, and weakref registration. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Initialize QuoteRateLimiter with configurable timing/lock overrides, thread lock, active fd tracker, and weakref registration. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "55d9c3c5ecd8c19479071f987595b61fbd968aeb4f1bff4294405162ed5cab75",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "QuoteRateLimiter._reset_after_fork": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
+          ],
+          "rationale": "Close inherited lock fd and replace _thread_lock in forked child processes to prevent cross-fork lock/fd sharing. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Close inherited lock fd and replace _thread_lock in forked child processes to prevent cross-fork lock/fd sharing. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "948d90ff57707ba8f133cb2a43f2cce6fc32cc1eafadd281c0270c5354003baa",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "QuoteRateLimiter.call": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_bounded_wait_fails_closed_on_contended_lock_or_insufficient_budget",
+            "test_quote_rate_limit.test_issue1_lock_held_through_sdk_call_prevents_adversarial_interleaving_two_processes",
+            "test_quote_rate_limit.test_issue1_concurrent_multiprocess_pacing_and_stable_inode",
+            "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease",
+            "test_quote_rate_limit.test_issue2_process_death_mid_call_leaves_durable_pre_call_lease_blocking_early_next_call",
+            "test_quote_rate_limit.test_issue2_fsync_failure_fails_closed_without_calling_sdk_or_corrupting_prior_state"
+          ],
+          "rationale": "Enforce bounded-wait cross-process/in-process flock, durable pre-call in_flight lease, recovery lease on corrupt state, and post-call completion timestamp. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Enforce bounded-wait cross-process/in-process flock, durable pre-call in_flight lease, recovery lease on corrupt state, and post-call completion timestamp. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "73e99fb76f4c34d2ba0185b7bd395d3413ade6b44b0be210b2a3fa87873bd81b",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteCallable.__call__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating"
+          ],
+          "rationale": "Dispatch quote_data calls through the internal paced _invoke closure. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Dispatch quote_data calls through the internal paced _invoke closure. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "0330a0f5bcf54cad4ba8c0c280b29df7b9c0e6743e17d76386b542099fdf5fc0",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteCallable.__getattr__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Proxy allowlisted unittest.mock inspection attributes only when wrapping a mock target; reject all other attribute access. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Proxy allowlisted unittest.mock inspection attributes only when wrapping a mock target; reject all other attribute access. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "9ca6abfa8ec1df6c9ce0bb6d35dd765878fa843e4147fc4754049fc74fba08a1",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteCallable.__init__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding",
+            "test_quote_rate_limit.test_arbitrary_class_marker_cannot_bypass_latest_quote_pacing"
+          ],
+          "rationale": "Wrap raw quote_data callable in fail-closed _PacedQuoteCallable with controlled mock proxy support and no unpaced attributes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Wrap raw quote_data callable in fail-closed _PacedQuoteCallable with controlled mock proxy support and no unpaced attributes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "9cb945c1aaed7501d6812f51d229fa319bd6c8644d3943902ee9966714838c30",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteCallable.__init__._invoke": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Closure invoking raw_fn through paced_quote_data without exposing __wrapped__ or __func__. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Closure invoking raw_fn through paced_quote_data without exposing __wrapped__ or __func__. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "bd7cfceef405654cf3d37b15a30250a6efad58ee1811d4a2136997e6a0747ccb",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteCallable.__setattr__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Keep _PacedQuoteCallable attributes read-only except allowlisted mock side_effect/return_value when wrapping a mock. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Keep _PacedQuoteCallable attributes read-only except allowlisted mock side_effect/return_value when wrapping a mock. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "4c5486031b55747f406e5a8f015604f211a2340185107061819d54ae41b75a0c",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__delattr__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Reject attribute deletion on _PacedQuoteDescriptor instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Reject attribute deletion on _PacedQuoteDescriptor instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "cec0fa1406eabdaaf8cd543f667bf860a6a1b97676882f1a60638d5317c9fc4a",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__delete__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Reject deletion of quote_data on patched SDK instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Reject deletion of quote_data on patched SDK instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "fd3c92a628eb1dade0493c283f72aef081f4fe8d762dee7df847693c78e0ba4b",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__get__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access",
+            "test_quote_rate_limit.test_descriptor_does_not_leak_sdk_instances_on_gc_or_reconnect"
+          ],
+          "rationale": "Return verified _PacedQuoteCallable for both unbound class and bound instance quote_data lookups. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Return verified _PacedQuoteCallable for both unbound class and bound instance quote_data lookups. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "515152d499a2495530204cdf15354ef3ce6c6db6594a41e23ca7eac4cce010f8",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__init__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait",
+            "test_quote_rate_limit.test_descriptor_has_no_cache_lock_and_fork_cannot_hang_on_descriptor_access"
+          ],
+          "rationale": "Initialize read-only lock-free data descriptor wrapping an SDK class's quote_data descriptor/callable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Initialize read-only lock-free data descriptor wrapping an SDK class's quote_data descriptor/callable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "1aea2d77a07239db6a44b0ab8d473ada2ed782cc9c9ff1ac01aa5b005ed1370f",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__init__._get_bound": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access",
+            "test_quote_rate_limit.test_descriptor_does_not_leak_sdk_instances_on_gc_or_reconnect"
+          ],
+          "rationale": "Resolve instance-bound quote_data access to a verified _PacedQuoteCallable without retaining SDK instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Resolve instance-bound quote_data access to a verified _PacedQuoteCallable without retaining SDK instances. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "ce318e3d15bf73f14258f5510b8ba7791196a32d11cf4bb63347250443cd51cd",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__init__._get_unbound": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access"
+          ],
+          "rationale": "Resolve unbound class-level quote_data access to a verified _PacedQuoteCallable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Resolve unbound class-level quote_data access to a verified _PacedQuoteCallable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "9d21b6785b472c39322326127b8885ab89cceab1823281bf66690bb225d860cc",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__init_subclass__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Disallow subclassing _PacedQuoteDescriptor to preserve exact-type verification. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Disallow subclassing _PacedQuoteDescriptor to preserve exact-type verification. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "6e63739ead9be886002e4abf3612dee8a7d185828f254c1f926fb0efd772cc1b",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__set__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Reject instance attribute shadowing of quote_data on patched SDK classes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Reject instance attribute shadowing of quote_data on patched SDK classes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "f8359e0220b346d4360bba62ea26484eb625758b330257ce3d738b86eb75301e",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_PacedQuoteDescriptor.__setattr__": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Make _PacedQuoteDescriptor attributes immutable after construction. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Make _PacedQuoteDescriptor attributes immutable after construction. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "413998ffab702be36baa5fe1084e2cf5dde5c951cedf6f97e5216eddca70f726",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
           ]
         },
         "_QuoteRateLimiter.__init__": {
@@ -558,28 +906,357 @@
             "quote_limiter_signoff"
           ]
         },
-        "latest_quote": {
+        "_acquire_limiters_lock_before_fork": {
           "decision": "intentional",
           "qa": [
-            "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
-            "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit",
-            "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit",
-            "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
           ],
-          "rationale": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
-          "reason": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+          "rationale": "Acquire _LIMITERS_LOCK before os.fork to prevent child deadlock on the weakref limiter registry. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Acquire _LIMITERS_LOCK before os.fork to prevent child deadlock on the weakref limiter registry. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
           "sha256": {
-            "candidate": "079303d732ee95b7d15a0590a131c24c5b4ef809ed27f8ce8b236a01ad30efaa",
-            "deployed": "70704c038c845f70b3446afcf0084010e50d6a4f4dce7e0d974bdc92fb43ecec"
+            "candidate": "e91d5ce7d4ec6d97e0f00343b83bfe8c062a7783be2e20dc6e03ab1225593090",
+            "deployed": null
           },
           "sources": [
-            "quote_limiter_signoff"
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_canonical_uid_home": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_default_lock_path_ignores_xdg_and_home_env_differences_in_process"
+          ],
+          "rationale": "Resolve canonical OS UID home directory via pwd.getpwuid(os.geteuid()) without consulting HOME/XDG environment overrides. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Resolve canonical OS UID home directory via pwd.getpwuid(os.geteuid()) without consulting HOME/XDG environment overrides. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "10ebf0b91aeb2f820e9b841c12312cd114e1f2302c410ac4caf5c658cb7ca0bc",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_current_boot_id": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue3_reboot_with_larger_new_uptime_does_not_fail_open_and_ntp_jumps_handled"
+          ],
+          "rationale": "Read Linux kernel boot_id to detect reboots when evaluating durable monotonic timestamps. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Read Linux kernel boot_id to detect reboots when evaluating durable monotonic timestamps. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "1d7722adb39dd4432b9e61947942cb5ca6757438fc9437e303aaab443908ca1f",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_ensure_secure_lock_dir": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+          ],
+          "rationale": "Create/verify private lock directory rejecting symlinks, non-directories, foreign owners, or group/world-writable modes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Create/verify private lock directory rejecting symlinks, non-directories, foreign owners, or group/world-writable modes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "511a7c3e5f6076fe3ffb4cb990d87d8ccd63693ae847b2e69c30c466d23ca16c",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_finite_number": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease"
+          ],
+          "rationale": "Validate finite numeric fields when parsing durable quote rate-limit state. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Validate finite numeric fields when parsing durable quote rate-limit state. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "53016ee5f13358496f9850d4e47812cdf2c67b4ba78b52e744d5de9c198d1c68",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_open_verified_lock": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue1_concurrent_multiprocess_pacing_and_stable_inode",
+            "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+          ],
+          "rationale": "Open or atomically create the stable-inode quote rate-limit lock file with O_NOFOLLOW and verify regular/owner/mode invariants. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Open or atomically create the stable-inode quote rate-limit lock file with O_NOFOLLOW and verify regular/owner/mode invariants. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "c41b5b091737a5d41affd8a7238d575bd89430f3d0d889737ad6fb1e8e1b6e30",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_parse_quote_rate_state": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease"
+          ],
+          "rationale": "Parse and strictly validate v2 durable quote rate-limit state JSON, returning None on empty/truncated/corrupt records. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Parse and strictly validate v2 durable quote rate-limit state JSON, returning None on empty/truncated/corrupt records. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "41f38d640c99b43787cece26720effa33eff5cb1f0f7ed67c83f129e02cb77dd",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_read_verified_state": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease",
+            "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+          ],
+          "rationale": "Read companion durable state file with O_NOFOLLOW and secure stat verification before parsing. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Read companion durable state file with O_NOFOLLOW and secure stat verification before parsing. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "77003403aafcce63f6acee04c86621fbcfe231e1107a0280c441d75af11875bd",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_release_limiters_lock_in_parent": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
+          ],
+          "rationale": "Release _LIMITERS_LOCK in the parent process after os.fork. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Release _LIMITERS_LOCK in the parent process after os.fork. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "0532cc3dedafeeaec11b1abe6435fabb9203cc2d3eb2a64d82400bfa3ac3af3a",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_required_quote_wait": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue3_reboot_with_larger_new_uptime_does_not_fail_open_and_ntp_jumps_handled"
+          ],
+          "rationale": "Compute conservative remaining wait duration across monotonic/wall clocks, boot_id changes, and NTP jumps. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Compute conservative remaining wait duration across monotonic/wall clocks, boot_id changes, and NTP jumps. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "c33156c072f84cd34d8604a71effde971390b7c23b9e6f653193507c7221d7b2",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_reset_limiters_in_child": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
+          ],
+          "rationale": "Reinitialize _LIMITERS_LOCK and reset all live QuoteRateLimiter instances in forked children (supporting double-fork). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Reinitialize _LIMITERS_LOCK and reset all live QuoteRateLimiter instances in forked children (supporting double-fork). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "2aaa649c045d16b83488ed4d3a8a1ec1160ec34dc6d40e0275cad7d589360136",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_state_path_for_lock": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease"
+          ],
+          "rationale": "Derive companion durable state file path for a quote rate-limit lock path. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Derive companion durable state file path for a quote rate-limit lock path. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "ed79adf218265dbde73e33a18aecdf2353b34d959742bf6b204e3e4b94bc061a",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_verify_lock_inode": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+          ],
+          "rationale": "Verify lock path still resolves to the same regular inode as the held flock descriptor (preventing inode splits/symlinks). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Verify lock path still resolves to the same regular inode as the held flock descriptor (preventing inode splits/symlinks). (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "56a13de0ac2de5184a5743d206d34a02ad5b1b89244d3e813818359f31dd5ed6",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_verify_secure_regular_stat": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+          ],
+          "rationale": "Fail-closed check rejecting non-regular files, unexpected UID owners, or permissive modes (>0o600) on lock/state files. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Fail-closed check rejecting non-regular files, unexpected UID owners, or permissive modes (>0o600) on lock/state files. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "b85ec20ced33705f8150eb413421b77d91a2039b9f7c67dcd3ea112f151fdb71",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "_write_durable_state": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_issue2_fsync_failure_fails_closed_without_calling_sdk_or_corrupting_prior_state",
+            "test_quote_rate_limit.test_issue2_process_death_mid_call_leaves_durable_pre_call_lease_blocking_early_next_call"
+          ],
+          "rationale": "Atomically write, fsync, os.replace, and directory-fsync the companion durable quote rate-limit state file. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Atomically write, fsync, os.replace, and directory-fsync the companion durable quote rate-limit state file. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "0a28ceeee8ea39bb10594e0bd54df52ab6c52eb816575303ef3d61cfefd8b92b",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "bind_quote_rate_limit": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+          ],
+          "rationale": "Idempotently and fail-closed bind an SDK instance's quote_data attribute to _PacedQuoteCallable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Idempotently and fail-closed bind an SDK instance's quote_data attribute to _PacedQuoteCallable. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "c50dfbed31328a201e53f90d1231eea9e467ca72841804d74cb729fb08a531ca",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "default_quote_rate_limit_file": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_default_lock_path_ignores_xdg_and_home_env_differences_in_process",
+            "test_quote_rate_limit.test_default_lock_path_shared_across_two_checkouts_in_forked_processes"
+          ],
+          "rationale": "Compute host-shared default quote rate-limit lock path outside any checkout with explicit env overrides. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Compute host-shared default quote rate-limit lock path outside any checkout with explicit env overrides. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "f5f8a7cc2f7c5c2757c104a8fbd9bbcbb38cc0431e82700ba103bea41e56b697",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "install_dhanhq_quote_rate_limit": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access",
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait",
+            "test_quote_rate_limit.test_level_b_cross_process_independent_dhanhq_instances_share_durable_limiter",
+            "test_quote_rate_limit.test_fork_fresh_import_bootstrap_installs_class_patch_before_first_quote_and_fails_closed"
+          ],
+          "rationale": "Idempotently and fail-closed patch defining classes in dhanhq.__mro__ with _PacedQuoteDescriptor. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Idempotently and fail-closed patch defining classes in dhanhq.__mro__ with _PacedQuoteDescriptor. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "aef8ac2eacee20c4d694c21a2434bea6f148db48abe9f680ba3fe826fa693075",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "is_quote_rate_limited": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_arbitrary_class_marker_cannot_bypass_latest_quote_pacing",
+            "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+          ],
+          "rationale": "Verify exact _PacedQuoteCallable or _PacedQuoteDescriptor type without trusting spoofable marker attributes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Verify exact _PacedQuoteCallable or _PacedQuoteDescriptor type without trusting spoofable marker attributes. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "44b8c1a3a88c055d0014fd42dae3c708baad97fa8f6fa9d64f03368538d65ffe",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "latest_quote": {
+          "decision": "intentional",
+          "prior_provenance": {
+            "decision": "intentional",
+            "qa": [
+              "test_quote_rate_limiter.test_hermes_2026_12_08_repeat_quote_denial_reproduced_and_fixed_for_equity_and_options",
+              "test_quote_rate_limiter.test_limit_price_chasing_succeeds_under_1s_broker_quote_limit",
+              "test_quote_rate_limiter.test_stop_trailing_ratchets_under_1s_broker_quote_limit",
+              "test_quote_rate_limiter.test_refused_or_stale_quote_blocks_entry_without_cache_or_retry"
+            ],
+            "rationale": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+            "reason": "Sends quote_data through the shared limiter; all price, freshness, and failure checks unchanged. (commits: b799c3e, c501558; source_review_packet_c501558.md; approved by repo owner, 2026-12-08)",
+            "sha256": {
+              "candidate": "079303d732ee95b7d15a0590a131c24c5b4ef809ed27f8ce8b236a01ad30efaa",
+              "deployed": "70704c038c845f70b3446afcf0084010e50d6a4f4dce7e0d974bdc92fb43ecec"
+            },
+            "sources": [
+              "quote_limiter_signoff"
+            ]
+          },
+          "qa": [
+            "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating",
+            "test_quote_rate_limit.test_final_freshness_gate_rejects_quote_that_becomes_stale_after_rate_limit_wait",
+            "test_quote_rate_limit.test_mock_sdk_failure_and_null_remarks_no_duplicate_retry_and_next_call_still_paced",
+            "test_quote_rate_limit.test_arbitrary_class_marker_cannot_bypass_latest_quote_pacing"
+          ],
+          "rationale": "Invoke verified _PacedQuoteCallable directly to avoid double-pacing while routing unpaced quote_data callables through paced_quote_data. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Invoke verified _PacedQuoteCallable directly to avoid double-pacing while routing unpaced quote_data callables through paced_quote_data. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "b7976024919fcc74666fc38055cc03bf34e4369df77633a4a0f11249117f62e9",
+            "deployed": "079303d732ee95b7d15a0590a131c24c5b4ef809ed27f8ce8b236a01ad30efaa"
+          },
+          "sources": [
+            "quote_limiter_signoff",
+            "quote_rate_limit_pr61_pending_signoff"
+          ]
+        },
+        "paced_quote_data": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating",
+            "test_quote_rate_limit.test_engine_get_latest_tick_ltp_fails_closed_on_rate_limit_error_with_no_order_writes"
+          ],
+          "rationale": "Route a single quote_data invocation through _DEFAULT_QUOTE_LIMITER. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Route a single quote_data invocation through _DEFAULT_QUOTE_LIMITER. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "9653ed01f2cf4353d5909c0ff789215bc2899c729a32ef7cf9cfb188730f8087",
+            "deployed": null
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
           ]
         }
       },
       "source_sha256": {
-        "candidate": "9ab4f7e9162cd5185031a3c87e6e726b81f001dce820465b9488f21b774635e9",
-        "deployed": "ef46f4126d4dcb7967caf63d8fead76915ce43c055a6668d1d5430bd3db278ff"
+        "candidate": "7e6b2c3a1b4ea135459bc2c465b0f8d3f70bebebefbc2e9b1affe420ccbefa6b",
+        "deployed": "9ab4f7e9162cd5185031a3c87e6e726b81f001dce820465b9488f21b774635e9"
       }
     },
     "app/strategy_signals.py": {
@@ -806,6 +1483,23 @@
           "sources": [
             "optimized_main_signoff",
             "broker_unavailable_exit_status_owner_signoff"
+          ]
+        },
+        "SurvivorDhanClient._connect": {
+          "decision": "intentional",
+          "qa": [
+            "test_quote_rate_limit.test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating",
+            "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding",
+            "test_quote_rate_limit.test_real_installed_dhanhq_object_creation_offline_binds_quote_data_without_network"
+          ],
+          "rationale": "Install class-level dhanhq quote rate-limit descriptor and bind raw SDK quote_data (require_quote_data=True) before wrapping in ReadOnlyBroker. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "reason": "Install class-level dhanhq quote rate-limit descriptor and bind raw SDK quote_data (require_quote_data=True) before wrapping in ReadOnlyBroker. (commit 61b48941526028448b9f42ec6de613660a6858a4, PR #61, t_979c8232, #60; pending QA and repo-owner sign-off on PR #61)",
+          "sha256": {
+            "candidate": "e97f5be17e5331ae0d380ce3a07c49b208cfea9f3ea78208102419abfea86e85",
+            "deployed": "cada5d72e3b21fe15ad0e5e5fb803762f5f079702cd667834e0a52e5fed43886"
+          },
+          "sources": [
+            "quote_rate_limit_pr61_pending_signoff"
           ]
         },
         "SurvivorDhanClient.fetch_candles": {
@@ -2202,8 +2896,8 @@
         }
       },
       "source_sha256": {
-        "candidate": "55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be",
-        "deployed": "4da64b8c44788825dbb5651e505aec62669e4f127a3f45039e7947639d551c1b"
+        "candidate": "3bdd7687479ebd7bb19a6a1dbdbf82d426e2653f45e2b7cb4b4947fa682ba7dd",
+        "deployed": "55edfd1e58e29cfb3690364bf3cd14a48ee48e1ee506d9fb89a8c710cc4f09be"
       }
     },
     "app/verified_exit.py": {
@@ -2668,6 +3362,156 @@
       "sha256": "5b9bd59bb9767204627b30161906c21d886133e879c4c12bd538dec89eb02ed1",
       "test": "test_p2_3_dhan_token_save_state_uses_fsync_and_dir_fsync"
     },
+    "test_quote_rate_limit.test_arbitrary_class_marker_cannot_bypass_latest_quote_pacing": {
+      "assertion": "Verifies latest_quote and is_quote_rate_limited require an exact _PacedQuoteCallable and ignore spoofed markers.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_arbitrary_class_marker_cannot_bypass_latest_quote_pacing"
+    },
+    "test_quote_rate_limit.test_bounded_wait_fails_closed_on_contended_lock_or_insufficient_budget": {
+      "assertion": "Verifies QuoteRateLimiter fails closed with QuoteRateLimitError when wait exceeds max_wait budget or lock is contended.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_bounded_wait_fails_closed_on_contended_lock_or_insufficient_budget"
+    },
+    "test_quote_rate_limit.test_default_lock_path_ignores_xdg_and_home_env_differences_in_process": {
+      "assertion": "Verifies default_quote_rate_limit_file resolves canonical UID home via _canonical_uid_home ignoring HOME/XDG differences.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_default_lock_path_ignores_xdg_and_home_env_differences_in_process"
+    },
+    "test_quote_rate_limit.test_default_lock_path_shared_across_two_checkouts_in_forked_processes": {
+      "assertion": "Verifies default_quote_rate_limit_file shares one host-level lock across separate checkouts in forked processes.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_default_lock_path_shared_across_two_checkouts_in_forked_processes"
+    },
+    "test_quote_rate_limit.test_descriptor_does_not_leak_sdk_instances_on_gc_or_reconnect": {
+      "assertion": "Verifies _PacedQuoteDescriptor does not strongly retain SDK instances across garbage collection or reconnect.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_descriptor_does_not_leak_sdk_instances_on_gc_or_reconnect"
+    },
+    "test_quote_rate_limit.test_descriptor_has_no_cache_lock_and_fork_cannot_hang_on_descriptor_access": {
+      "assertion": "Verifies _PacedQuoteDescriptor has no internal lock/cache that could deadlock across fork.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_descriptor_has_no_cache_lock_and_fork_cannot_hang_on_descriptor_access"
+    },
+    "test_quote_rate_limit.test_engine_get_latest_tick_ltp_fails_closed_on_rate_limit_error_with_no_order_writes": {
+      "assertion": "Verifies engine quote lookup fails closed on QuoteRateLimitError without placing any orders.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_engine_get_latest_tick_ltp_fails_closed_on_rate_limit_error_with_no_order_writes"
+    },
+    "test_quote_rate_limit.test_final_freshness_gate_rejects_quote_that_becomes_stale_after_rate_limit_wait": {
+      "assertion": "Verifies latest_quote rejects a quote that becomes stale after waiting on the quote rate limiter.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_final_freshness_gate_rejects_quote_that_becomes_stale_after_rate_limit_wait"
+    },
+    "test_quote_rate_limit.test_fork_fresh_import_bootstrap_installs_class_patch_before_first_quote_and_fails_closed": {
+      "assertion": "Verifies module-import bootstrap install_dhanhq_quote_rate_limit(allow_missing=True) patches dhanhq before first quote.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_fork_fresh_import_bootstrap_installs_class_patch_before_first_quote_and_fails_closed"
+    },
+    "test_quote_rate_limit.test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating": {
+      "assertion": "Verifies in-process quote bursts across latest_quote and ReadOnlyBroker are paced at >=1.1s without double-gating.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_in_process_burst_paced_across_latest_quote_and_readonly_broker_without_double_gating"
+    },
+    "test_quote_rate_limit.test_issue1_concurrent_multiprocess_pacing_and_stable_inode": {
+      "assertion": "Verifies concurrent processes serialize quote_data calls at >=min_interval while preserving the lock file inode.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue1_concurrent_multiprocess_pacing_and_stable_inode"
+    },
+    "test_quote_rate_limit.test_issue1_lock_held_through_sdk_call_prevents_adversarial_interleaving_two_processes": {
+      "assertion": "Verifies exclusive flock is held across the entire SDK quote_data call so concurrent processes cannot interleave.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue1_lock_held_through_sdk_call_prevents_adversarial_interleaving_two_processes"
+    },
+    "test_quote_rate_limit.test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease": {
+      "assertion": "Verifies empty, truncated, corrupt, or missing state files arm a conservative recovery lease and never fail open.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue2_empty_and_partial_state_never_fail_open_and_recover_after_lease"
+    },
+    "test_quote_rate_limit.test_issue2_fsync_failure_fails_closed_without_calling_sdk_or_corrupting_prior_state": {
+      "assertion": "Verifies fsync failure during durable state write fails closed without invoking the SDK or corrupting prior state.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue2_fsync_failure_fails_closed_without_calling_sdk_or_corrupting_prior_state"
+    },
+    "test_quote_rate_limit.test_issue2_process_death_mid_call_leaves_durable_pre_call_lease_blocking_early_next_call": {
+      "assertion": "Verifies abrupt process death mid-SDK call leaves the durable pre-call in_flight lease active to block early subsequent calls.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue2_process_death_mid_call_leaves_durable_pre_call_lease_blocking_early_next_call"
+    },
+    "test_quote_rate_limit.test_issue3_reboot_with_larger_new_uptime_does_not_fail_open_and_ntp_jumps_handled": {
+      "assertion": "Verifies boot_id mismatch across reboots and NTP wall-clock jumps never fail open in _required_quote_wait.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue3_reboot_with_larger_new_uptime_does_not_fail_open_and_ntp_jumps_handled"
+    },
+    "test_quote_rate_limit.test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split": {
+      "assertion": "Verifies lock/state security checks reject symlinks, non-regular files, foreign owners, permissive modes, and inode splits.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue4_rejects_symlink_nonregular_wrong_owner_permissive_and_inode_split"
+    },
+    "test_quote_rate_limit.test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget": {
+      "assertion": "Verifies os.register_at_fork hooks reset _LIMITERS_LOCK, _thread_lock, and inherited lock fd in forked children without deadlock.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_issue5_fork_while_thread_lock_held_does_not_hang_beyond_budget"
+    },
+    "test_quote_rate_limit.test_level_b_cross_process_independent_dhanhq_instances_share_durable_limiter": {
+      "assertion": "Verifies independent dhanhq instances across separate processes share the durable quote rate limiter.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_level_b_cross_process_independent_dhanhq_instances_share_durable_limiter"
+    },
+    "test_quote_rate_limit.test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait": {
+      "assertion": "Verifies _PacedQuoteDescriptor and install_dhanhq_quote_rate_limit are idempotent, read-only, fail-closed, and never double-wait.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_level_b_idempotent_fail_closed_unsupported_sdk_and_no_bypass_or_double_wait"
+    },
+    "test_quote_rate_limit.test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access": {
+      "assertion": "Verifies install_dhanhq_quote_rate_limit patches dhanhq class MRO via _PacedQuoteDescriptor for independent instances and class access.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_level_b_independent_dhanhq_direct_quote_data_shared_limiter_reconnect_and_class_access"
+    },
+    "test_quote_rate_limit.test_mock_sdk_failure_and_null_remarks_no_duplicate_retry_and_next_call_still_paced": {
+      "assertion": "Verifies SDK failure or null remarks do not trigger duplicate retries and subsequent quote calls remain paced.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_mock_sdk_failure_and_null_remarks_no_duplicate_retry_and_next_call_still_paced"
+    },
+    "test_quote_rate_limit.test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating": {
+      "assertion": "Verifies SurvivorDhanClient._connect binds quote_data on the raw SDK and wraps via ReadOnlyBroker without double-gating.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_raw_sdk_from_survivor_dhan_client_construction_is_paced_without_double_gating"
+    },
+    "test_quote_rate_limit.test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding": {
+      "assertion": "Verifies bind_quote_rate_limit and ReadOnlyBroker enforce fail-closed pacing across SDK construction and reconnects.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_raw_sdk_reconnect_readonly_constructor_and_fail_closed_binding"
+    },
+    "test_quote_rate_limit.test_real_installed_dhanhq_object_creation_offline_binds_quote_data_without_network": {
+      "assertion": "Verifies DhanTokenManager.get_dhan_context and real installed dhanhq SDK construction bind quote_data offline.",
+      "path": "tests/test_quote_rate_limit.py",
+      "sha256": "5aa956fc895eb0e284effda8e5ba508835b2fbd17884b97f79f0d5a8459f93d5",
+      "test": "test_real_installed_dhanhq_object_creation_offline_binds_quote_data_without_network"
+    },
     "test_quote_rate_limiter.test_concurrent_callers_are_serialized_at_least_1_1s_apart": {
       "assertion": "Verifies concurrent latest_quote callers across threads are serialized >=1.05s apart with zero rate-limit refusals.",
       "path": "tests/test_quote_rate_limiter.py",
@@ -2802,6 +3646,14 @@
       "candidate_commit": "c501558",
       "evidence": "Repo owner approved all 5 changed scopes in app/market_preflight.py per source_review_packet_c501558.md (PR #46). Deployment condition: code approval only; do not deploy armed until scheduler fault (t_cfa52f3e) is fixed and missed-tick alert works.",
       "packet": "source_review_packet_c501558.md"
+    },
+    "quote_rate_limit_pr61_pending_signoff": {
+      "approved_by": null,
+      "approved_date": null,
+      "baseline_commit": "efc243f",
+      "candidate_commit": "61b48941526028448b9f42ec6de613660a6858a4",
+      "evidence": "PR #61 (t_979c8232, #60) at commit 61b48941526028448b9f42ec6de613660a6858a4: durable cross-process/in-process quote rate limiter, SDK-boundary pacing (class descriptor + instance binding + ReadOnlyBroker + DhanTokenManager + SurvivorDhanClient._connect), and os.register_at_fork double-fork lock/fd reset across 4 modules (app/cloud_guard.py, app/dhan_broker.py, app/market_preflight.py, app/survivor_engine.py); pending QA and repo-owner sign-off on PR #61.",
+      "status": "pending QA and repo-owner sign-off on PR #61"
     },
     "token_hardening_signoff": {
       "approved_by": "repo owner",

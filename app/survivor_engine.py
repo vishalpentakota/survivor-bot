@@ -870,8 +870,12 @@ class SurvivorDhanClient:
 
     def _connect(self, token_manager: DhanTokenManager):
         from dhanhq import dhanhq
+        from market_preflight import bind_quote_rate_limit, install_dhanhq_quote_rate_limit
 
-        broker = ReadOnlyBroker(dhanhq(token_manager.get_dhan_context()), policy=self._policy)
+        if isinstance(dhanhq, type):
+            install_dhanhq_quote_rate_limit(dhanhq)
+        raw_sdk = bind_quote_rate_limit(dhanhq(token_manager.get_dhan_context()), require_quote_data=True)
+        broker = ReadOnlyBroker(raw_sdk, policy=self._policy)
         self.tm = token_manager
         self.dhan = broker
 

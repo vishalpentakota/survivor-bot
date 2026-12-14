@@ -210,6 +210,10 @@ class QuoteRateLimiterRegressionTests(unittest.TestCase):
     def setUp(self):
         mp._QUOTE_RATE_LIMITER.reset()
         self.addCleanup(mp._QUOTE_RATE_LIMITER.reset)
+        qrl_dir = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="survivor_qrl_")))
+        self.enterContext(patch.object(
+            mp, "QUOTE_RATE_LIMIT_FILE", str(qrl_dir / ".dhan_quote_rate_limit.lock")
+        ))
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory(dir=REPO_ROOT)))
         self.base_time = datetime.fromisoformat("2026-11-23T10:05:00+05:30")
         self.mono_start = time.monotonic()

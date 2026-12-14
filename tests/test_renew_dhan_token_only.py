@@ -31,10 +31,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "staging-handoffs" / "renew_dhan_token_only.py"
 
 EXPECTED_DHAN_BROKER_SHA256 = (
-    "d7983a45492ba55ffe0bac85e696642ecdbde86f2aa4ff889ea2512cbcc1a078"
+    "d17a94aa929ab43e3feb09c6d4333c617100622ce635338f3b1d907c46a63ee0"
 )
 EXPECTED_CLOUD_GUARD_SHA256 = (
-    "504f9aa5c78f9bb829644a1c477994c1b6d17bc312d1613e66264dbd2e15540b"
+    "5063c94e927e8452ff968b3c58bae5d0011195bdf43cafc837d5bf3a1a4914ad"
 )
 EXPECTED_VERIFIED_EXIT_SHA256 = (
     "2a3d9ca45da5edaf84678acadac20a4a6d643dfd30ecca424fb986ef52717f40"
